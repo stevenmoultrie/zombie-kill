@@ -5,7 +5,7 @@ No build step, no server, no database — plain static files. Upload everything
 below, keeping the folder structure exactly as-is, and the game plays in the
 browser.
 
-**Total package: 25 files, 47,142,862 bytes (~45 MB).**
+**Total package: 26 files, 47,146,476 bytes (~45 MB).**
 The largest single file is 4,063,348 bytes (~3.9 MB) — well under GitHub's
 100 MB per-file limit, so no Git LFS is needed.
 
@@ -13,7 +13,7 @@ The largest single file is 4,063,348 bytes (~3.9 MB) — well under GitHub's
 
 | File | Bytes | What it is |
 | --- | ---: | --- |
-| `index.html` | 397,766 | The whole game: page, HUD, and all game code |
+| `index.html` | 401,380 | The whole game: page, HUD, and all game code |
 | `.nojekyll` | 0 | Tells GitHub Pages to serve the files exactly as uploaded (no Jekyll processing) |
 | `assets/three.min.js` | 865,452 | Three.js engine, including the GLTF model loader |
 | `assets/weapons3d/pistol.glb` | 268,640 | Weapon model |
