@@ -85,6 +85,8 @@
   @keyframes bannerIn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.12)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
   #msgLine{position:absolute;left:50%;bottom:19%;transform:translateX(-50%);font-family:var(--mono);font-size:13px;color:#fff;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:4px;opacity:0;transition:opacity .25s;white-space:nowrap;}
   #msgLine.on{opacity:1;}
+  #loadLine{position:absolute;left:50%;top:76px;transform:translateX(-50%);font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--bone);background:rgba(0,0,0,.5);padding:5px 12px;border-radius:4px;opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none;}
+  #loadLine.on{opacity:1;}
 
   /* ---------- Touch controls ---------- */
   #touchUI{position:fixed;inset:0;z-index:6;pointer-events:none;display:none;}
@@ -235,6 +237,7 @@
   <div id="lowHp"></div>
   <div id="waveBanner"><div class="big" id="bannerBig">Wave 1</div><div class="small" id="bannerSmall">THEY'RE COMING</div></div>
   <div id="msgLine"></div>
+  <div id="loadLine"></div>
   <div id="bottomLeft">
     <div id="hpLbl"><span>Health</span><span id="hpNum">100</span></div>
     <div id="hpTrack"><div id="hpFill"></div></div>
@@ -2953,22 +2956,53 @@ function warmUpRender(wrap){
     wrap.visible=pv; gun.visible=gv; blade.visible=bv;
   }catch(e){ /* warm-up is an optimisation only — never break a load */ }
 }
+/* ---- deferred model loading (startup-freeze fix, Dec 7) ----
+   No GLB is downloaded or parsed until the player taps START
+   SHOOTING. The packs used to trickle in from page load, and every
+   parse is a long main-thread task on a phone — the start screen
+   rendered, but taps queued behind the parsing, so START SHOOTING
+   felt frozen and dead. startGame() now kicks both staggered chains
+   off, and the HUD shows a small loading line until every model has
+   landed. Gameplay already tolerates models arriving late: spawns
+   retry until a zombie type is available, and a weapon's viewmodel
+   pops in the moment its GLB lands (buildViewmodel re-applies the
+   equipped weapon). A failed load still counts as landed, so the
+   indicator can never hang. */
+var MODELS_TOTAL=23; /* 10 weapons + 12 zombies + the hound */
+var modelsDone=0, modelsStarted=false;
+function modelLanded(){
+  modelsDone++;
+  var el=document.getElementById('loadLine');
+  if(!el) return;
+  if(modelsDone>=MODELS_TOTAL) el.classList.remove('on');
+  else { el.textContent='LOADING MODELS… '+modelsDone+' / '+MODELS_TOTAL; el.classList.add('on'); }
+}
+function beginModelLoads(){
+  if(modelsStarted) return; modelsStarted=true;
+  var el=document.getElementById('loadLine');
+  if(el){ el.textContent='LOADING MODELS… 0 / '+MODELS_TOTAL; el.classList.add('on'); }
+  beginWeaponLoads();
+  beginZombieLoads();
+}
 var vmLoader=new THREE.GLTFLoader();
 function loadVM(id){
   vmLoader.load('assets/weapons3d/'+VM_DEF[id].file+'.glb',function(gltf){
     vmScenes[id]=gltf.scene;
     preUploadTextures(gltf.scene);
     buildViewmodel(id,gltf.scene);
-  },undefined,function(){ /* load failed: that weapon simply shows no viewmodel */ });
+    modelLanded();
+  },undefined,function(){ modelLanded(); /* load failed: that weapon simply shows no viewmodel */ });
 }
 /* staggered like the zombie models, pistol and knife first — they are
-   the two weapons the player starts with */
-(function(){
+   the two weapons the player starts with. Started by beginModelLoads()
+   from startGame(), never at page load. */
+var vmLoadStarted=false;
+function beginWeaponLoads(){
+  if(vmLoadStarted) return; vmLoadStarted=true;
   var order=['pistol','knife','ar','revolver','smg','shotgun','sniper','grenade','rocket','blaster'], vi=0;
-  function next(){ if(vi<order.length){ loadVM(order[vi++]); setTimeout(next,300); } } /* 300 ms gaps (was 150) — same anti-jank spacing as the zombie models */
-  if(document.readyState==='complete') setTimeout(next,40);
-  else window.addEventListener('load',function(){ setTimeout(next,40); });
-})();
+  function next(){ if(vi<order.length){ loadVM(order[vi++]); setTimeout(next,300); } } /* 300 ms gaps — same anti-jank spacing as the zombie models */
+  next();
+}
 /* moving-part animation for the equipped viewmodel. All offsets are in
    the model's own metres, applied on top of the base transform recorded
    at load. fireT / throwT count up from the last shot (set in shoot()). */
@@ -3806,13 +3840,15 @@ function loadZModel(i){
     for(var a=0;a<gltf.animations.length;a++) clips[gltf.animations[a].name]=gltf.animations[a];
     zModels[i]={scene:gltf.scene,clips:clips};
     preUploadTextures(gltf.scene); /* so a type's first spawn doesn't pay the texture upload mid-wave */
-  },undefined,function(){ /* load failed: spawns fall back to any loaded type */ });
+    modelLanded();
+  },undefined,function(){ modelLanded(); /* load failed: spawns fall back to any loaded type */ });
 }
-/* Load the zombie models AFTER the page itself has loaded, one at a
-   time: parsing twelve GLBs during startup starves the main thread in
-   long stretches (worst on low-end phones and software renderers) and
-   can delay the document's own load event. Spawns already retry until
-   a model is available, so nothing waits on this. */
+/* Load the zombie models one at a time, staggered — but only once the
+   player has tapped START SHOOTING (beginModelLoads, from startGame).
+   Parsing twelve ~3.5 MB GLBs is a string of long main-thread tasks;
+   when this trickle ran from page load it froze the start screen and
+   ate the tap on START SHOOTING. Spawns already retry until a model
+   is available, so nothing in play waits on this. */
 /* the zombie dog: a skinless hound model with Idle / Walk / Run / Attack /
    Attack2 / Hit / Death / Howl clips. Loaded last: it is only needed
    from wave 5, and spawns simply skip dogs until it lands */
@@ -3823,14 +3859,16 @@ function loadDogModel(){
     for(var a=0;a<gltf.animations.length;a++) clips[gltf.animations[a].name]=gltf.animations[a];
     dogModel={scene:gltf.scene,clips:clips};
     preUploadTextures(gltf.scene);
-  },undefined,function(){ /* load failed: dogs never roll */ });
+    modelLanded();
+  },undefined,function(){ modelLanded(); /* load failed: dogs never roll */ });
 }
-(function(){
+var zLoadStarted=false;
+function beginZombieLoads(){
+  if(zLoadStarted) return; zLoadStarted=true;
   var zi=0;
-  function next(){ if(zi<ZTYPES.length){ loadZModel(zi++); setTimeout(next,450); } else loadDogModel(); } /* 450 ms gaps (was 200): each ~3.5 MB GLB parse is a long main-thread task on a phone, and at 200 ms spacing they landed back-to-back through the whole first wave — the "lag from the very start". Spawns fall back to any loaded type, so a slower trickle costs nothing in play. */
-  if(document.readyState==='complete') setTimeout(next,60);
-  else window.addEventListener('load',function(){ setTimeout(next,60); });
-})();
+  function next(){ if(zi<ZTYPES.length){ loadZModel(zi++); setTimeout(next,450); } else loadDogModel(); } /* 450 ms gaps: each ~3.5 MB GLB parse is a long main-thread task on a phone, and at 200 ms spacing they landed back-to-back through the whole first wave — the "lag from the very start". Spawns fall back to any loaded type, so a slower trickle costs nothing in play. */
+  next();
+}
 function zAnyModel(){ for(var i=0;i<ZTYPES.length;i++) if(zModels[i]) return i; return -1; }
 /* crossfade a zombie to a looping clip (its locomotion clip keeps its
    speed-matched playback rate; everything else plays at natural speed) */
@@ -4908,6 +4946,7 @@ function resetGame(){
   updateHUD();
 }
 function startGame(){
+  beginModelLoads(); /* GLBs load only from here — never before the tap (see the deferred-loading note at the weapon pack) */
   audio(); ambStart(); resetGame();
   game.state='playing';
   $('startScreen').classList.add('hidden');
