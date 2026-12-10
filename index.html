@@ -2829,7 +2829,7 @@ function makeHand(){
   var back=add(new THREE.Mesh(new THREE.SphereGeometry(0.032,14,12),skinMat),0.017,-0.112,0.064);
   back.scale.set(1.05,1.25,1.05);
   for(var fi=0;fi<4;fi++){
-    var fg=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0105,0.036-fi*0.0035,3,10),skinMat),-0.013,-0.052-fi*0.0205,0.004-fi*0.0012);
+    var fg=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0105,0.036-fi*0.0035,3,10),skinMat),-0.013,-0.052-fi*0.0205,-0.105-fi*0.0012);
     fg.rotation.z=Math.PI/2-0.14; fg.rotation.y=0.16;
   }
   var thumb=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.011,0.04,3,10),skinMat),-0.031,-0.078,0.036);
@@ -2854,26 +2854,11 @@ var flashSprite=(function(){
 })();
 
 /* combat knife viewmodel (shown instead of the gun when the knife is
-   equipped; the GLB model is added into this group when it loads).
-   The rest pose keeps the whole knife on screen: the grip ends 0.17
-   below this group's origin, so at the old y=-.26 the butt of the
-   handle fell past the bottom edge of the view. Raised to -.15 and
-   straightened (rz .18 -> .10) the blade stands up out of the hand
-   with its tip leaning in toward the crosshair. */
+   equipped; the GLB model is added into this group when it loads) */
 var blade=new THREE.Group();
-var BLADE_REST={x:.25,y:-.15,rx:-.35,rz:.10};
+var BLADE_REST={x:.26,y:-.26,rx:-.35,rz:.18};
 blade.position.set(BLADE_REST.x,BLADE_REST.y,-.5); blade.rotation.set(BLADE_REST.rx,0,BLADE_REST.rz);
 blade.visible=false; camera.add(blade);
-/* the hand that holds the knife — the same built hand as the gun's,
-   seated on the handle (which spans y -.17..0 in this group, once the
-   model is fitted): fingers wrap the front of the handle, palm sits
-   behind it at the pommel, forearm runs out of frame bottom-right.
-   rotation.x tips the forearm back so the blade group's own forward
-   lean doesn't swing the wrist into the near plane. Without this the
-   knife floated in the air with nothing holding it. */
-var bladeHand=makeHand();
-bladeHand.position.set(0,0.02,0.005); bladeHand.rotation.x=0.3;
-blade.add(bladeHand);
 
 /* --- weapon pack: loading, first-person fitting, parts --- */
 var vmGroups={}, vmParts={}, vmBase={}, vmScenes={};
@@ -2931,12 +2916,6 @@ function buildViewmodel(id,scene){
     var s2=def.len/((def.dim==='y')?size.y:size.z);
     var flip=new THREE.Group(); flip.rotation.y=Math.PI;
     var inner2=new THREE.Group(); inner2.scale.setScalar(s2);
-    /* the flip turns the model around (rotation.y = PI), which negates
-       x and z — so the offsets that centre the model and park its rear
-       at zRear must be negated too. They weren't, and every gun sat
-       twice that offset too close to the camera: the pistol's rear
-       landed ~0.15 m out, on the near plane, huge and cropped, with
-       the grip nowhere near the hand (which is placed for zRear). */
     inner2.position.set(-(bb.min.x+bb.max.x)/2*s2, def.yBot-bb.min.y*s2, -def.zRear-bb.min.z*s2);
     inner2.add(scene); flip.add(inner2); wrap.add(flip);
     def.flash=[0.01, def.yBot+size.y*s2*0.72, def.zRear-def.len-0.05];
@@ -2995,13 +2974,8 @@ function modelLanded(){
   modelsDone++;
   var el=document.getElementById('loadLine');
   if(!el) return;
-  /* always write the count first — the old version skipped the text
-     update on the final landing, so the line froze on "22 / 23" (and
-     read as stuck there) even though all 23 models had in fact
-     loaded. Now it shows 23 / 23, then fades. */
-  el.textContent='LOADING MODELS… '+Math.min(modelsDone,MODELS_TOTAL)+' / '+MODELS_TOTAL;
   if(modelsDone>=MODELS_TOTAL) el.classList.remove('on');
-  else el.classList.add('on');
+  else { el.textContent='LOADING MODELS… '+modelsDone+' / '+MODELS_TOTAL; el.classList.add('on'); }
 }
 function beginModelLoads(){
   if(modelsStarted) return; modelsStarted=true;
@@ -6506,6 +6480,7 @@ function step(dt){
   var adsFov=(camera.aspect<1?90:74)/adsZoom;
   if(Math.abs(adsFov-camera.fov)>0.01){ camera.fov=adsFov; camera.updateProjectionMatrix(); }
   gun.position.x=.23*(1-adsBlend);
+  gun.rotation.y=0.226*(1-adsBlend); /* cant the viewmodel inward so the barrel line converges on the crosshair instead of running parallel 0.23 m to its right */
   muzzleFlash.position.x=.23*(1-adsBlend);
   if(adsBlend>0) gun.position.y+=(adsGunY()-gun.position.y)*adsBlend;
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
