@@ -6193,6 +6193,11 @@ function step(dt){
       var wantCast=fd2<900;
       if(z.meshes&&z.castOn!==wantCast){ z.castOn=wantCast; for(var sm=0;sm<z.meshes.length;sm++) z.meshes[sm].castShadow=wantCast; }
     }
+    /* headless stays headless: the head bone is scaled to nothing on
+       the killing headshot, but re-assert it every frame after the
+       mixer runs so no clip or restore can ever put the head back on
+       a zombie that already lost it (sniper headshots, Dec 10). */
+    if(z.headGone&&z.headBone) z.headBone.scale.setScalar(0.001);
     if(z.dead){
       /* a launched corpse flies first: it arcs, tumbles and lands
          (stepFly) before the death timer starts, so a rocket kill
@@ -6514,7 +6519,7 @@ function step(dt){
   camera.position.copy(camTarget);
   camera.rotation.order='YXZ';
   camera.rotation.y=player.yaw+shx; camera.rotation.x=player.pitch+shy; camera.rotation.z=moving? Math.sin(player.bob*.5)*0.004:0;
-  gun.position.y=adsGunY()+(moving? Math.sin(player.bob)*0.008:Math.sin(game.time*1.7)*0.003); /* hip-fire rides at the ADS height: the sights sit on the crosshair instead of hanging below it (the old -0.21 left the muzzle ~5 degrees under the crosshair) */
+  var _boBob=(moving? Math.sin(player.bob)*0.008:Math.sin(game.time*1.7)*0.003); /* viewmodel bob; the hip/ADS placement itself is set below, after the ADS blend */
   /* --- aim down sights (AIM toggle) ---
      Ease the blend toward the toggle, narrow the field of view by
      the weapon's zoom factor (the sniper's is the strongest), and
@@ -6527,15 +6532,24 @@ function step(dt){
   adsZoom=1+((curW().zoom||1.5)-1)*adsBlend;
   var adsFov=(camera.aspect<1?90:74)/adsZoom;
   if(Math.abs(adsFov-camera.fov)>0.01){ camera.fov=adsFov; camera.updateProjectionMatrix(); }
-  gun.position.x=.10*(1-adsBlend);
-  /* cant the viewmodel inward so the MUZZLE itself sits on the crosshair,
-     not just near it: the cant is per-weapon (asin of the hip offset over
-     the muzzle's distance from the gun origin), capped so short weapons
-     never tilt absurdly. At full ADS the gun is centred and the cant is 0. */
+  /* Black Ops presentation (Dec 10): at hip the gun rides low and
+     right, muzzle pitched up toward the crosshair with a slight cant,
+     one hand on the grip, the centre of the screen clear — like the
+     M1911 in Black Ops Zombies. Aim down sights and it centres,
+     upright, front sight tip on the crosshair. The bullet always
+     goes to the crosshair in either stance. */
+  var _boHipX=0.24, _boHipY=-0.25;
+  gun.position.x=_boHipX*(1-adsBlend);
+  gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
+  if(!game.reloading) gun.rotation.x=0.30*(1-adsBlend); /* reload owns the pitch while it runs */
+  gun.rotation.z=0.10*(1-adsBlend);
+  /* inward yaw so the muzzle points at the crosshair from the low-right
+     hip position: per-weapon (asin of the hip offset over the muzzle's
+     distance from the gun origin), capped so short weapons never tilt
+     absurdly. At full ADS the gun is centred and every offset is 0. */
   var _wd=VM_DEF[game.weapon], _mz=_wd? ((_wd.len||0.46)-(_wd.zRear||0.07)) : 0.39;
-  gun.rotation.y=Math.min(0.30,Math.asin(Math.min(0.9,0.10/Math.max(0.2,_mz))))*(1-adsBlend);
-  muzzleFlash.position.x=.10*(1-adsBlend);
-  if(adsBlend>0) gun.position.y+=(adsGunY()-gun.position.y)*adsBlend;
+  gun.rotation.y=Math.min(0.30,Math.asin(Math.min(0.9,_boHipX/Math.max(0.2,_mz))))*(1-adsBlend);
+  muzzleFlash.position.x=_boHipX*(1-adsBlend);
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
 }
 
