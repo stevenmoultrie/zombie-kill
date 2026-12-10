@@ -5057,10 +5057,14 @@ function adsCanAim(){ var W=curW(); return !W.melee&&W.proj!=='grenade'; }
 /* viewmodel height that puts the sight line on the crosshair: the
    sights sit at the top of the model, and the muzzle flash anchor is
    placed at 72% of the model's height (see buildViewmodel), so the
-   top edge in gun space can be recovered from it exactly */
+   top edge in gun space can be recovered from it exactly. The +0.010
+   lift puts the FRONT sight tip (not the rear sight) on the crosshair
+   centre: measured live, the tip sat ~15 px under the crosshair, and
+   hip-fire and ADS both use this height so the crosshair and the shot
+   correspond in either stance. */
 function adsGunY(){ var def=VM_DEF[game.weapon]; if(!def||!def.flash) return -0.17;
   var topY=def.yBot+(def.flash[1]-def.yBot)/0.72;
-  return -topY-0.005; }
+  return -topY+0.010; }
 function doJump(){ if(game.state==='playing'&&player.grounded){ player.vy=10.6; player.grounded=false; footAcc=0; footFallPeak=0; SFX.jump(); } }
 /* screen-space touch deltas -> stage-space deltas. In force-land the
    stage is rotated 90° clockwise, so a screen delta (dx,dy) reads as
