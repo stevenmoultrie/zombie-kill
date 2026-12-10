@@ -2814,10 +2814,9 @@ camera.add(vmRim); camera.add(vmRim.target); vmRim.target.position.set(0,0,-0.4)
    every viewmodel is fitted with its grip at this same spot (see
    VM_DEF yBot/zRear), so one hand serves the whole arsenal. Palm
    behind the grip, four fingers curled across its front, thumb down
-   the left side, and a forearm running out of frame bottom-right
-   past a dark sleeve cuff, exactly like holding the pistol in the
-   reference screenshot. Hidden for the grenade and rocket, whose
-   grips sit nowhere near this spot. */
+   the left side — hand only, no forearm or sleeve, so the hand just
+   grips the gun and nothing else hangs into frame. Hidden for the
+   grenade and rocket, whose grips sit nowhere near this spot. */
 var skinMat=new THREE.MeshStandardMaterial({color:0x9a6a48,roughness:.58,metalness:0,bumpMap:clothTex,bumpScale:0.04});
 var sleeveMat=new THREE.MeshStandardMaterial({color:0x23261f,roughness:.92,map:clothTex,bumpMap:clothTex,bumpScale:0.1});
 function vmPart(mesh){ mesh.layers.enable(1); mesh.castShadow=false; mesh.frustumCulled=false; return mesh; }
@@ -2834,14 +2833,6 @@ function makeHand(){
   }
   var thumb=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.011,0.04,3,10),skinMat),-0.031,-0.078,0.036);
   thumb.rotation.set(1.12,0,0.3);
-  var wrist=new THREE.Vector3(0.02,-0.175,0.075), elbow=new THREE.Vector3(0.17,-0.40,0.24);
-  var dir=elbow.clone().sub(wrist); var len=dir.length(); dir.divideScalar(len);
-  var fore=add(new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.056,len*0.72,12),skinMat),0,0,0);
-  var fm=wrist.clone().addScaledVector(dir,len*0.36); fore.position.copy(fm);
-  fore.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().negate());
-  var cuff=add(new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.066,len*0.34,12),sleeveMat),0,0,0);
-  var cm=wrist.clone().addScaledVector(dir,len*0.82); cuff.position.copy(cm);
-  cuff.quaternion.copy(fore.quaternion);
   return hand;
 }
 var vmHand=makeHand(); gun.add(vmHand);
