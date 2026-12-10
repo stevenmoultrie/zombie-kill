@@ -279,7 +279,7 @@
       <div><b>AIM</b> — Tap to aim down sights (zoom + centered gun, slower steps); tap again for hip fire. Sniper zooms hardest; knife &amp; grenade don't zoom</div>
       <div><b>RED BARRELS</b> — Shoot them: they explode</div>
       <div><b>EXPLOSIONS WRECK EVERYTHING</b> — Rockets, grenades and barrel blasts don't just hurt the horde: anything standing in the blast is destroyed. Crates burst apart — whole planks and panels cartwheel through a billow of sawdust and smoke as a shockwave rips across the ground and leaves the earth scorched. Plain barrels burst, tombstones shatter, dead trees and street lamps come down — and the bottles perched on top shatter with them. Clear yourself a sightline, or drop the scenery on a crowd</div>
-      <div><b>GORE</b> — Hits spray real blood now. A killing headshot blows the head clean off. Rockets, grenades &amp; barrels tear a kill apart — head, torso, arms and legs fly off in different directions, tumble through the air and land scattered — and anything that survives the blast still launches whole, arcing and bouncing where it lands</div>
+      <div><b>GORE</b> — Hits spray real blood now. A killing headshot blows the head clean off — a sniper headshot blows it apart entirely. Rockets, grenades &amp; barrels tear a kill apart — head, torso, arms and legs fly off in different directions, tumble through the air and land scattered — and anything that survives the blast still launches whole, arcing and bouncing where it lands</div>
       <div><b>CLOSE-RANGE SHOTGUN</b> — Get in close (about 7 paces) and the shotgun takes the part it hits clean off: aim at the head, an arm, the chest or a leg and that modeled part — hand, fingers, shoe and all — flies with a burst of blood, the limb is gone from the body, and a close-range kill comes apart the rest of the way</div>
       <div><b>GUN SOUNDS</b> — Every gun sounds like itself now: the pistol snaps, the revolver booms, the AR and SMG chatter at their own pitches, the shotgun slams and pumps, the sniper cracks and echoes, the rocket roars off the tube, and even the reloads are different gun by gun — bolt, pump, cylinder, magazine</div>
       <div><b>0 / SWAP</b> — Combat Knife: no ammo, close range</div>
@@ -2794,9 +2794,9 @@ else setTimeout(buildFirstBoard,0);
    updVM() below. The combat knife lives in the blade group and swings
    on the same arc the machete used. */
 var gun=new THREE.Group();
-gun.position.set(.23,-.21,-.55);
+gun.position.set(.10,-.21,-.55);
 camera.add(gun); scene.add(camera);
-var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.23,-.13,-1.0); camera.add(muzzleFlash);
+var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.10,-.13,-1.0); camera.add(muzzleFlash);
 var boomLight=new THREE.PointLight(0xff7a2a,0,22,1.8); scene.add(boomLight);
 /* ---- first-person presentation: key light + the player's hand ----
    Two directional lights that exist ONLY on layer 1, which only the
@@ -3151,14 +3151,16 @@ function bloodBurst(pos,n,spread,up,dir,dirStr){
   }
   trimParts();
 }
-function gibBurst(pos,dir){
-  /* all red, no bone-white: a head coming off answers with blood only */
+function gibBurst(pos,dir,n,spread,upMax,dirStr){
+  /* all red, no bone-white: a head coming off answers with blood only.
+     n / spread / upMax / dirStr let the sniper headshot burst harder. */
   var cols=[0x8f161a,0x6e0f12,0xa31616,0xc12727,0x7a1013];
-  for(var i=0;i<9;i++){
+  n=n||9; spread=spread||3.6; upMax=upMax||2.8; dirStr=dirStr||0;
+  for(var i=0;i<n;i++){
     var m=new THREE.Mesh(gibGeo,burstMat(cols[(Math.random()*cols.length)|0]));
     m.position.copy(pos);
-    var v=new THREE.Vector3((Math.random()-.5)*3.6,1.6+Math.random()*2.8,(Math.random()-.5)*3.6);
-    if(dir) v.addScaledVector(dir,1.4+Math.random()*1.6);
+    var v=new THREE.Vector3((Math.random()-.5)*spread,1.6+Math.random()*upMax,(Math.random()-.5)*spread);
+    if(dir) v.addScaledVector(dir,(dirStr||1.4)+Math.random()*1.6);
     m.userData.v=v; m.userData.life=.7+Math.random()*.45;
     var s=.7+Math.random()*1.1; m.scale.setScalar(s);
     m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
@@ -3203,17 +3205,28 @@ function updateBloodPools(dt){
 }
 /* the head comes OFF: collapse the rig's head bone (every zombie
    model, the hound and the boss all carry one — see findHeadBone)
-   and burst the neck with blood and chunks */
-function explodeHead(z,point,dir){
+   and burst the neck with blood and chunks. A killing SNIPER
+   headshot (big=true) blows the head apart entirely: twice the
+   blood, twice the chunks, thrown harder and wider, and a bigger
+   splat on the ground. */
+function explodeHead(z,point,dir,big){
   if(!z||z.headGone)return;
   z.headGone=true;
   if(z.headBone) z.headBone.scale.setScalar(0.001);
   var hp= point? point.clone() : z.grp.position.clone().add(new THREE.Vector3(0,(z.topY||1.9)*0.92,0));
-  bloodBurst(hp,16,3.4,3.2,dir,2.0);
-  bloodBurst(hp,10,2.0,2.0,null,0);
-  gibBurst(hp,dir);
-  bloodSplat(z.grp.position.x,z.grp.position.y,z.grp.position.z,1.35);
-  playNoise(.2,.35,520,'lowpass'); playNoise(.12,.25,1500,'bandpass');
+  if(big){
+    bloodBurst(hp,30,5.2,4.6,dir,3.6);
+    bloodBurst(hp,18,3.2,3.0,null,0);
+    gibBurst(hp,dir,18,6.0,5.0,2.6);
+    bloodSplat(z.grp.position.x,z.grp.position.y,z.grp.position.z,2.0);
+    playNoise(.3,.5,520,'lowpass'); playNoise(.2,.35,1500,'bandpass');
+  } else {
+    bloodBurst(hp,16,3.4,3.2,dir,2.0);
+    bloodBurst(hp,10,2.0,2.0,null,0);
+    gibBurst(hp,dir);
+    bloodSplat(z.grp.position.x,z.grp.position.y,z.grp.position.z,1.35);
+    playNoise(.2,.35,520,'lowpass'); playNoise(.12,.25,1500,'bandpass');
+  }
 }
 function findHeadBone(root){
   var hb=null;
@@ -5289,7 +5302,7 @@ function fireHitscan(W,dir){
     hm.classList.toggle('kill',z.hp<=0); hm.classList.add('pop');
     if(isHead)SFX.headshot(); else SFX.hit();
     game.score+=isHead?25:10;
-    if(z.hp<=0){ if(isHead) explodeHead(z,zh.point,dir); killZombie(z); if(isHead) objHit('head'); if(sgTear) shotgunRemains(z,dir,z.sgKind); }
+    if(z.hp<=0){ if(isHead) explodeHead(z,zh.point,dir,game.weapon==='sniper'); killZombie(z); if(isHead) objHit('head'); if(sgTear) shotgunRemains(z,dir,z.sgKind); }
     else if(z.onceT<=0&&Math.random()<0.55) zPlayOnce(z,'Hit');
     updateHUD();
   }
@@ -6479,9 +6492,14 @@ function step(dt){
   adsZoom=1+((curW().zoom||1.5)-1)*adsBlend;
   var adsFov=(camera.aspect<1?90:74)/adsZoom;
   if(Math.abs(adsFov-camera.fov)>0.01){ camera.fov=adsFov; camera.updateProjectionMatrix(); }
-  gun.position.x=.23*(1-adsBlend);
-  gun.rotation.y=0.226*(1-adsBlend); /* cant the viewmodel inward so the barrel line converges on the crosshair instead of running parallel 0.23 m to its right */
-  muzzleFlash.position.x=.23*(1-adsBlend);
+  gun.position.x=.10*(1-adsBlend);
+  /* cant the viewmodel inward so the MUZZLE itself sits on the crosshair,
+     not just near it: the cant is per-weapon (asin of the hip offset over
+     the muzzle's distance from the gun origin), capped so short weapons
+     never tilt absurdly. At full ADS the gun is centred and the cant is 0. */
+  var _wd=VM_DEF[game.weapon], _mz=_wd? ((_wd.len||0.46)-(_wd.zRear||0.07)) : 0.39;
+  gun.rotation.y=Math.min(0.30,Math.asin(Math.min(0.9,0.10/Math.max(0.2,_mz))))*(1-adsBlend);
+  muzzleFlash.position.x=.10*(1-adsBlend);
   if(adsBlend>0) gun.position.y+=(adsGunY()-gun.position.y)*adsBlend;
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
 }
