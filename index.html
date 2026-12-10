@@ -2794,9 +2794,9 @@ else setTimeout(buildFirstBoard,0);
    updVM() below. The combat knife lives in the blade group and swings
    on the same arc the machete used. */
 var gun=new THREE.Group();
-gun.position.set(.10,-.21,-.55);
+gun.position.set(.10,-.17,-.55);
 camera.add(gun); scene.add(camera);
-var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.10,-.13,-1.0); camera.add(muzzleFlash);
+var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.10,-.05,-1.0); camera.add(muzzleFlash);
 var boomLight=new THREE.PointLight(0xff7a2a,0,22,1.8); scene.add(boomLight);
 /* ---- first-person presentation: key light + the player's hand ----
    Two directional lights that exist ONLY on layer 1, which only the
@@ -6479,7 +6479,7 @@ function step(dt){
   camera.position.copy(camTarget);
   camera.rotation.order='YXZ';
   camera.rotation.y=player.yaw+shx; camera.rotation.x=player.pitch+shy; camera.rotation.z=moving? Math.sin(player.bob*.5)*0.004:0;
-  gun.position.y=-.21+(moving? Math.sin(player.bob)*0.008:Math.sin(game.time*1.7)*0.003);
+  gun.position.y=adsGunY()+(moving? Math.sin(player.bob)*0.008:Math.sin(game.time*1.7)*0.003); /* hip-fire rides at the ADS height: the sights sit on the crosshair instead of hanging below it (the old -0.21 left the muzzle ~5 degrees under the crosshair) */
   /* --- aim down sights (AIM toggle) ---
      Ease the blend toward the toggle, narrow the field of view by
      the weapon's zoom factor (the sniper's is the strongest), and
