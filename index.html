@@ -3142,9 +3142,10 @@ function bloodBurst(pos,n,spread,up,dir,dirStr){
   }
   trimParts();
 }
-function gibBurst(pos,dir,n,spread,upMax,dirStr){
+function gibBurst(pos,dir,n,spread,upMax,dirStr,size){
   /* all red, no bone-white: a head coming off answers with blood only.
-     n / spread / upMax / dirStr let the sniper headshot burst harder. */
+     n / spread / upMax / dirStr let the sniper headshot burst harder;
+     size scales the chunks up so the burst still reads at sniper range. */
   var cols=[0x8f161a,0x6e0f12,0xa31616,0xc12727,0x7a1013];
   n=n||9; spread=spread||3.6; upMax=upMax||2.8; dirStr=dirStr||0;
   for(var i=0;i<n;i++){
@@ -3153,7 +3154,7 @@ function gibBurst(pos,dir,n,spread,upMax,dirStr){
     var v=new THREE.Vector3((Math.random()-.5)*spread,1.6+Math.random()*upMax,(Math.random()-.5)*spread);
     if(dir) v.addScaledVector(dir,(dirStr||1.4)+Math.random()*1.6);
     m.userData.v=v; m.userData.life=.7+Math.random()*.45;
-    var s=.7+Math.random()*1.1; m.scale.setScalar(s);
+    var s=(.7+Math.random()*1.1)*(size||1); m.scale.setScalar(s);
     m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
     scene.add(m); parts.push(m);
   }
@@ -3198,8 +3199,30 @@ function updateBloodPools(dt){
    model, the hound and the boss all carry one — see findHeadBone)
    and burst the neck with blood and chunks. A killing SNIPER
    headshot (big=true) blows the head apart entirely: twice the
-   blood, twice the chunks, thrown harder and wider, and a bigger
-   splat on the ground. */
+   blood, twice the chunks, thrown harder and wider, a bigger
+   splat on the ground — and the whole modeled head (skull, jaw,
+   bloody neck stump, see buildGibPart) launches off downrange,
+   tumbling, and lands where it falls, so the explosion reads
+   even at sniper range instead of a small red puff far away. */
+function launchSniperHead(z,point,dir){
+  var skin=GIB_SKINS[(Math.random()*GIB_SKINS.length)|0];
+  var cloth=GIB_CLOTHS[(Math.random()*GIB_CLOTHS.length)|0];
+  var m=buildGibPart('head',skin,cloth);
+  var sizeMul=(z.grp.scale.x||1);
+  m.scale.setScalar(sizeMul);
+  m.position.copy(point);
+  m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+  var v=(dir?dir.clone():new THREE.Vector3(0,0,-1)).multiplyScalar(9+Math.random()*4);
+  v.y+=5.5+Math.random()*2.5;
+  v.x+=(Math.random()-.5)*3; v.z+=(Math.random()-.5)*3;
+  m.userData.v=v;
+  m.userData.av=new THREE.Vector3((Math.random()-.5)*20,(Math.random()-.5)*20,(Math.random()-.5)*20);
+  m.userData.life=3.2+Math.random()*0.8;
+  m.userData.restY=SG_REST.head*sizeMul;
+  m.userData.kind='head'; m.userData.flat=SG_FLAT.head||0;
+  m.userData.resting=false; m.userData.bounced=false;
+  scene.add(m); gibs.push(m); trimGibs();
+}
 function explodeHead(z,point,dir,big){
   if(!z||z.headGone)return;
   z.headGone=true;
@@ -3208,7 +3231,8 @@ function explodeHead(z,point,dir,big){
   if(big){
     bloodBurst(hp,30,5.2,4.6,dir,3.6);
     bloodBurst(hp,18,3.2,3.0,null,0);
-    gibBurst(hp,dir,18,6.0,5.0,2.6);
+    gibBurst(hp,dir,24,7.0,6.0,3.2,1.8);
+    launchSniperHead(z,hp,dir);
     bloodSplat(z.grp.position.x,z.grp.position.y,z.grp.position.z,2.0);
     playNoise(.3,.5,520,'lowpass'); playNoise(.2,.35,1500,'bandpass');
   } else {
