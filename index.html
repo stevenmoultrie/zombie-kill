@@ -2981,6 +2981,7 @@ function loadVM(id){
     vmScenes[id]=gltf.scene;
     preUploadTextures(gltf.scene);
     buildViewmodel(id,gltf.scene);
+    refreshPickupModel(id); /* a pickup for this gun may already be on the floor as a marker block — swap in the real model now */
     modelLanded();
   },undefined,function(){ modelLanded(); /* load failed: that weapon simply shows no viewmodel */ });
 }
@@ -4680,6 +4681,21 @@ function buildPickupModel(id){
      once). The emissive ring alone reads as the glow now — the same
      trick the health/ammo boxes already use. */
   return g;
+}
+/* Pickups spawn at wave start, often before their GLB has landed —
+   buildPickupModel then leaves a plain dark marker block, and nothing
+   ever swapped it for the real gun, so the black box sat there all
+   wave. When a weapon's model lands, any live pickup for that weapon
+   is rebuilt with the real model in place (same spot, same spin). */
+function refreshPickupModel(id){
+  for(var i=0;i<pickups.length;i++){ var p=pickups[i];
+    if(p.id!==id) continue;
+    var old=p.grp;
+    var ng=buildPickupModel(id);
+    ng.position.set(old.position.x,old.position.y,old.position.z);
+    ng.rotation.y=old.rotation.y;
+    scene.remove(old); scene.add(ng); p.grp=ng;
+  }
 }
 function shuffleArr(a){ for(var i=a.length-1;i>0;i--){ var j=(Math.random()*(i+1))|0,t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
 function spawnAllPickups(){
