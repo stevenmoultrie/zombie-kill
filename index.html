@@ -2836,6 +2836,25 @@ function makeHand(){
   return hand;
 }
 var vmHand=makeHand(); gun.add(vmHand);
+/* the teacup support hand — the classic Black Ops M1911 grip (Dec 10):
+   palm-up, flat, cupped under the magazine base / bottom of the grip
+   while the main hand wraps the grip. Pistol only. Hand only — no
+   forearm or sleeve, same as the main hand. It rides the gun group,
+   so it follows the hip/ADS presentation exactly. */
+function makeSupportHand(){
+  var hand=new THREE.Group();
+  function add(mesh,x,y,z){ mesh.position.set(x,y,z); hand.add(vmPart(mesh)); return mesh; }
+  var palm=add(new THREE.Mesh(new THREE.SphereGeometry(0.032,14,12),skinMat),0.008,-0.162,0.020);
+  palm.scale.set(1.25,0.55,1.30);
+  for(var fi=0;fi<4;fi++){
+    var fg=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0095,0.030-fi*0.003,3,10),skinMat),-0.024+fi*0.016,-0.155,0.005);
+    fg.rotation.x=-Math.PI/2+0.30; /* fingers point forward, tips curling slightly up under the grip */
+  }
+  var thumb=add(new THREE.Mesh(new THREE.CapsuleGeometry(0.009,0.028,3,10),skinMat),0.038,-0.152,0.050);
+  thumb.rotation.set(0.5,0,-1.1);
+  return hand;
+}
+var vmSupportHand=makeSupportHand(); gun.add(vmSupportHand);
 var flashSprite=(function(){
   var c=document.createElement('canvas'); c.width=c.height=64; var g=c.getContext('2d');
   var gr=g.createRadialGradient(32,32,2,32,32,32); gr.addColorStop(0,'rgba(255,240,190,1)'); gr.addColorStop(.4,'rgba(255,170,60,.85)'); gr.addColorStop(1,'rgba(255,120,20,0)');
@@ -4516,6 +4535,7 @@ function applyWeapon(){
   var W=curW();
   for(var id in vmGroups){ if(vmGroups.hasOwnProperty(id)) vmGroups[id].visible=(id===game.weapon); }
   if(typeof vmHand!=='undefined'&&vmHand) vmHand.visible=!(game.weapon==='grenade'||game.weapon==='rocket'||game.weapon==='knife');
+  if(typeof vmSupportHand!=='undefined'&&vmSupportHand) vmSupportHand.visible=(game.weapon==='pistol'); /* teacup support hand: pistol only */
   var def=VM_DEF[game.weapon];
   if(def&&def.flash) flashSprite.position.set(def.flash[0],def.flash[1],def.flash[2]);
   flashSprite.material.color.setHex(W.energy?0x86e9ff:0xffb35e); /* warm amber tint: the muzzle flash never reads white-hot */
