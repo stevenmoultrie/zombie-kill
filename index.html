@@ -5017,7 +5017,7 @@ function startGame(){
   $('overScreen').classList.add('hidden');
   $('hud').classList.add('on');
   if(isTouch) $('touchUI').classList.add('on');
-  landOptOut=false;
+  landOptOut=false; landManual=false; /* every run starts upright (Dec 11) */
   tryRealLandscape();
   updateLandscape();
   startWave(1);
@@ -6655,12 +6655,15 @@ function animate(){
   }
 }
 /* ================= LANDSCAPE ================= */
-/* Automatic landscape during a run, same treatment as Zero Dark: first
-   try a real fullscreen + orientation lock (Android Chrome grants it;
-   iOS Safari refuses), then fall back to rotating the stage itself via
-   the body.force-land CSS. The toggle in the HUD opts out for the rest
-   of the run; starting a new run re-arms it. */
-var forceLand=false, landOptOut=false;
+/* Landscape is OPT-IN, never automatic (Dec 11): the old auto-force
+   rotated the whole stage sideways whenever a run started on a phone
+   held upright, and Steven's phone showed a sideways game with the
+   crosshair off the gun. Default is upright in the phone's own
+   orientation; the HUD "Landscape" button forces the rotated stage
+   for the rest of the run, and starting a new run goes back upright.
+   A real fullscreen + orientation lock is still tried first (Android
+   Chrome grants it; iOS Safari refuses). */
+var forceLand=false, landOptOut=false, landManual=false;
 function tryRealLandscape(){
   if(!isTouch)return;
   try{
@@ -6670,7 +6673,7 @@ function tryRealLandscape(){
   }catch(e){}
 }
 function updateLandscape(){
-  var on= isTouch && !landOptOut && game.state==='playing' && innerHeight>innerWidth;
+  var on= isTouch && landManual && !landOptOut && game.state==='playing' && innerHeight>innerWidth;
   if(on!==forceLand){
     forceLand=on;
     document.body.classList.toggle('force-land',on);
@@ -6679,8 +6682,8 @@ function updateLandscape(){
   fitView();
 }
 $('rotBtn').addEventListener('click',function(){
-  landOptOut=forceLand? true : false;
-  if(!forceLand) tryRealLandscape();
+  if(forceLand){ landManual=false; landOptOut=true; }
+  else { landManual=true; landOptOut=false; tryRealLandscape(); }
   updateLandscape();
 });
 /* fullscreen toggle (start screen, game over, and the HUD during play):
