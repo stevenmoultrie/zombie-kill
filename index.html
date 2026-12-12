@@ -3246,7 +3246,7 @@ function launchSniperHead(z,point,dir){
 function explodeHead(z,point,dir,big){
   if(!z||z.headGone)return;
   z.headGone=true;
-  if(z.headBone) z.headBone.scale.setScalar(0.001);
+  collapseHeadBones(z);
   var hp= point? point.clone() : z.grp.position.clone().add(new THREE.Vector3(0,(z.topY||1.9)*0.92,0));
   if(big){
     bloodBurst(hp,30,5.2,4.6,dir,3.6);
@@ -3267,6 +3267,27 @@ function findHeadBone(root){
   var hb=null;
   root.traverse(function(o){ if(!hb&&o.isBone&&/(^|:)head$/i.test(o.name||'')) hb=o; });
   return hb;
+}
+/* Head removal, made bulletproof (Dec 11 — Steven: sniper headshot
+   showed a head fly, but the head stayed on the body): scaling the
+   head bone alone was not enough on its own. Collapse the head,
+   neck AND jaw bones together — the lower face / chin is weighted
+   to the jaw and the lower head to the neck, so a head-only scale
+   can leave a stub — and drop the collapsed head bone down into
+   the chest, so any vertices still weighted to it sit inside the
+   torso instead of on the neck. Cached on the zombie on first use,
+   so the per-frame re-assert below stays cheap. */
+function collapseHeadBones(z){
+  if(!z||!z.grp) return;
+  if(!z.headBones){
+    z.headBones=[];
+    z.grp.traverse(function(o){
+      if(o.isBone&&/(^|:)(head|neck|jaw)$/i.test(o.name||'')) z.headBones.push(o);
+    });
+    if(z.headBone&&z.headBones.indexOf(z.headBone)<0) z.headBones.push(z.headBone);
+  }
+  for(var i=0;i<z.headBones.length;i++) z.headBones[i].scale.setScalar(0.001);
+  if(z.headBone) z.headBone.position.y=-0.35;
 }
 /* the upper-arm and thigh bones, found ONCE at build time (never
    per hit \u2014 the lag rules) so a close-range shotgun tear-off can
@@ -3520,7 +3541,7 @@ function shotgunPartFor(z,point){
   return {kind:'leg',side:Math.abs(ox)<0.08?(Math.random()<0.5?-1:1):(ox<0?-1:1)};
 }
 function hideShotPart(z,kind,side){
-  if(kind==='head'){ if(z.headBone)z.headBone.scale.setScalar(0.001); z.headGone=true; return; }
+  if(kind==='head'){ collapseHeadBones(z); z.headGone=true; return; }
   if(z.isDog||!z.limbBones)return;
   var b= kind==='arm'? (side<0?z.limbBones.armL:z.limbBones.armR) : (side<0?z.limbBones.legL:z.limbBones.legR);
   if(b)b.scale.setScalar(0.001);
@@ -6213,11 +6234,12 @@ function step(dt){
       var wantCast=fd2<900;
       if(z.meshes&&z.castOn!==wantCast){ z.castOn=wantCast; for(var sm=0;sm<z.meshes.length;sm++) z.meshes[sm].castShadow=wantCast; }
     }
-    /* headless stays headless: the head bone is scaled to nothing on
-       the killing headshot, but re-assert it every frame after the
-       mixer runs so no clip or restore can ever put the head back on
-       a zombie that already lost it (sniper headshots, Dec 10). */
-    if(z.headGone&&z.headBone) z.headBone.scale.setScalar(0.001);
+    /* headless stays headless: the head, neck and jaw bones are
+       collapsed on the killing headshot, but re-assert it every
+       frame after the mixer runs so no clip or restore can ever
+       put the head back on a zombie that already lost it
+       (sniper headshots, Dec 10-11). */
+    if(z.headGone) collapseHeadBones(z);
     if(z.dead){
       /* a launched corpse flies first: it arcs, tumbles and lands
          (stepFly) before the death timer starts, so a rocket kill
