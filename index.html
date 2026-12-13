@@ -6709,7 +6709,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=0.08, _boHipY=-0.04; /* hip gun moved left and up toward the crosshair (was 0.20, -0.10): Steven's Dec 13 screenshot with the arrow shows the crosshair is off — it should sit on the muzzle/front sight, but the muzzle was ~44px off to the side of it. Moving the gun in brings the muzzle to within ~15px of the crosshair while keeping the low-right hip stance and a straight barrel */
+  var _boHipX=forceLand?0.08:0.20, _boHipY=forceLand?-0.04:-0.25; /* STRICTLY SPLIT BY MODE (Dec 13, Steven: "Previously the full screen was perfect. The only thing we were missing is landscape mode. We were strictly working on the landscape mode.") — fullscreen/upright uses the ORIGINAL perfect values 0.20, -0.25, untouched; ONLY force-land uses the move-in 0.08, -0.04 that puts the muzzle on the crosshair. The global move-in (commit e6bd8fd) is fully reversed for fullscreen. */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
@@ -6717,6 +6717,7 @@ function step(dt){
   gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
   var _fl=(_wd&&_wd.flash)?_wd.flash:[0.01,0.02,-(((_wd?_wd.len:0.46)-(_wd?_wd.zRear:0.07))+0.05)];
   var _mx=gun.position.x+_fl[0]*_hipScale, _my=gun.position.y+_fl[1]*_hipScale, _md=Math.max(0.2,-(gun.position.z+_fl[2]*_hipScale));
+  gun.rotation.order=forceLand?'YXZ':'XYZ'; /* rotation order is also split by mode (Dec 13, Steven: fullscreen was perfect, only landscape was missing) — fullscreen keeps the ORIGINAL default XYZ order it always had; ONLY force-land uses YXZ, where the atan2 convergence is exact. (The YXZ set at gun creation is overridden here every frame.) */
   if(!game.reloading) gun.rotation.x=Math.atan2(-_my,_md)*(1-adsBlend); /* reload owns the pitch while it runs */
   gun.rotation.z=0.10*(1-adsBlend);
   gun.rotation.y=Math.atan2(_mx,_md)*(1-adsBlend);
