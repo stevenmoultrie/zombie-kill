@@ -3607,6 +3607,68 @@ function shotgunRemains(z,dir,skipKind){
   trimGibs();
   z.gibbed=true; z.fly=null; z.grp.visible=false; z.deathDur=0.05;
 }
+/* HEADLESS CORPSE (Dec 12 — Steven: sniper/pistol headshot, the
+   head flies but stays on the body): scaling the head/neck/jaw
+   bones to 0.001 did NOT remove the head at runtime — verified in
+   live play Dec 11, corpse close-up, head still attached. Bone
+   scaling is no longer trusted for this. On a killing headshot the
+   original body is now hidden outright and replaced by its own
+   parts — torso, both arms, both legs, NO head — dropped in place
+   where the zombie stood, so the body on the ground is visibly
+   headless, guaranteed, whatever the skinned mesh does with its
+   bones. The head itself already flew (sniper gib, or the head
+   part launched here for other weapons), so the player sees a
+   head fly AND a headless body. Parts fall gently and settle flat,
+   not blasted apart like an explosion kill. */
+function headlessCorpse(z,dir,headLaunched){
+  if(z.isBoss||z.gibbed)return;
+  var gp=z.grp.position, feetY=gp.y;
+  var zScale=z.grp.scale.x||1;
+  var sizeMul=(z.isDog?0.55:1)*zScale, yMul=z.isDog?0.5:1;
+  var skin=GIB_SKINS[(Math.random()*GIB_SKINS.length)|0];
+  var cloth=GIB_CLOTHS[(Math.random()*GIB_CLOTHS.length)|0];
+  var facing=z.grp.rotation.y||0, cf=Math.cos(facing), sf=Math.sin(facing);
+  var baseA=dir? Math.atan2(dir.z,dir.x) : facing;
+  gibBurst(new THREE.Vector3(gp.x,feetY+(z.isDog?0.45:1.05)*yMul*zScale,gp.z),dir);
+  bloodBurst(new THREE.Vector3(gp.x,feetY+1.0*yMul*zScale,gp.z),14,3.4,2.6,dir,2.0);
+  if(!headLaunched){
+    /* non-sniper headshot: no head gib flew yet, so launch one
+       along the shot line — the head comes off, visibly */
+    var hm=buildGibPart('head',skin,cloth);
+    hm.scale.setScalar(sizeMul);
+    hm.position.set(gp.x,feetY+(z.isDog?0.45:1.62)*yMul*zScale,gp.z);
+    hm.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+    var hv=dir? dir.clone().multiplyScalar(5+Math.random()*3) : new THREE.Vector3(0,3,0);
+    hv.y+=3.2+Math.random()*1.5;
+    hm.userData.v=hv;
+    hm.userData.av=new THREE.Vector3((Math.random()-.5)*17,(Math.random()-.5)*17,(Math.random()-.5)*17);
+    hm.userData.life=2.9+Math.random()*0.9;
+    hm.userData.restY=SG_REST.head*sizeMul;
+    hm.userData.kind='head'; hm.userData.flat=SG_FLAT.head||0;
+    hm.userData.resting=false; hm.userData.bounced=false;
+    scene.add(hm); gibs.push(hm);
+  }
+  for(var i=0;i<GIB_DEFS.length;i++){
+    var def=GIB_DEFS[i];
+    if(def.kind==='head') continue; /* the head is gone — never spawn one here */
+    var m=buildGibPart(def.kind,skin,cloth);
+    var ox=def.ox*sizeMul, oz=def.oz*sizeMul;
+    m.position.set(gp.x+ox*cf+oz*sf, feetY+def.oy*yMul*zScale, gp.z-ox*sf+oz*cf);
+    m.scale.setScalar(sizeMul);
+    m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+    var a=baseA+def.ang*0.3+(Math.random()-.5)*0.3;
+    m.userData.v=new THREE.Vector3(Math.cos(a)*def.hs*0.22, def.up*0.35, Math.sin(a)*def.hs*0.22);
+    m.userData.av=new THREE.Vector3((Math.random()-.5)*6,(Math.random()-.5)*6,(Math.random()-.5)*6);
+    m.userData.life=2.9+Math.random()*0.9;
+    m.userData.restY=def.restY*sizeMul;
+    m.userData.kind=def.kind; m.userData.flat=def.flat;
+    m.userData.resting=false; m.userData.bounced=false;
+    scene.add(m); gibs.push(m);
+  }
+  trimGibs();
+  bloodSplat(gp.x,feetY,gp.z,1.5);
+  z.gibbed=true; z.fly=null; z.grp.visible=false; z.deathDur=0.05;
+}
 function updateGibs(dt){
   for(var i=gibs.length-1;i>=0;i--){ var m=gibs[i], u=m.userData;
     u.life-=dt;
@@ -5038,8 +5100,7 @@ function startGame(){
   $('overScreen').classList.add('hidden');
   $('hud').classList.add('on');
   if(isTouch) $('touchUI').classList.add('on');
-  landOptOut=false; landManual=false; /* every run starts upright (Dec 11) */
-  tryRealLandscape();
+  landOptOut=false; landManual=false; /* every run starts upright (Dec 11); no orientation lock, Dec 12 */
   updateLandscape();
   startWave(1);
   lockPointer();
@@ -5141,13 +5202,13 @@ function doJump(){ if(game.state==='playing'&&player.grounded){ player.vy=10.6; 
 /* screen-space touch deltas -> stage-space deltas. In force-land the
    stage is rotated 90° clockwise, so a screen delta (dx,dy) reads as
    (dy,-dx) in the stage's own axes; unrotated it's the identity. */
-function stageDelta(dx,dy){ return forceLand? {x:dy,y:-dx} : {x:dx,y:dy}; }
+function stageDelta(dx,dy){ return {x:dx,y:dy}; }
 renderer.domElement.addEventListener('touchstart',function(e){
   e.preventDefault();
   for(var i=0;i<e.changedTouches.length;i++){ var t=e.changedTouches[i];
     /* "right side of the screen" in stage axes: in force-land the stage's
        x runs down the screen's y */
-    var fracX= forceLand? t.clientY/innerHeight : t.clientX/innerWidth;
+    var fracX= t.clientX/innerWidth;
     if(fracX>0.4 && lookTouch===null){ lookTouch=t.identifier; lookLX=t.clientX; lookLY=t.clientY; }
   }
 },{passive:false});
@@ -5300,7 +5361,7 @@ function swingKnife(){
       bloodBurst(kp, isHead?12:8, 2.4, 2.0, _v1, 1.6);
       game.score+=isHead?25:10;
       if(isHead)SFX.headshot(); else SFX.hit();
-      if(z.hp<=0){ if(isHead) explodeHead(z,kp,_v1); killZombie(z); objHit('knife'); if(isHead) objHit('head'); }
+      if(z.hp<=0){ if(isHead) explodeHead(z,kp,_v1); killZombie(z); if(isHead) headlessCorpse(z,_v1,false); objHit('knife'); if(isHead) objHit('head'); }
       else if(z.onceT<=0) zPlayOnce(z,'Hit');
     }
   }
@@ -5378,7 +5439,7 @@ function fireHitscan(W,dir){
     hm.classList.toggle('kill',z.hp<=0); hm.classList.add('pop');
     if(isHead)SFX.headshot(); else SFX.hit();
     game.score+=isHead?25:10;
-    if(z.hp<=0){ if(isHead) explodeHead(z,zh.point,dir,game.weapon==='sniper'); killZombie(z); if(isHead) objHit('head'); if(sgTear) shotgunRemains(z,dir,z.sgKind); }
+    if(z.hp<=0){ if(isHead) explodeHead(z,zh.point,dir,game.weapon==='sniper'); killZombie(z); if(isHead) objHit('head'); if(sgTear) shotgunRemains(z,dir,z.sgKind); else if(isHead) headlessCorpse(z,dir,game.weapon==='sniper'); }
     else if(z.onceT<=0&&Math.random()<0.55) zPlayOnce(z,'Hit');
     updateHUD();
   }
@@ -6574,24 +6635,24 @@ function step(dt){
   adsZoom=1+((curW().zoom||1.5)-1)*adsBlend;
   var adsFov=(camera.aspect<1?90:74)/adsZoom;
   if(Math.abs(adsFov-camera.fov)>0.01){ camera.fov=adsFov; camera.updateProjectionMatrix(); }
-  /* Black Ops presentation (Dec 10): at hip the gun rides low and
-     right, muzzle pitched up toward the crosshair with a slight cant,
-     one hand on the grip, the centre of the screen clear — like the
-     M1911 in Black Ops Zombies. Aim down sights and it centres,
-     upright, front sight tip on the crosshair. The bullet always
-     goes to the crosshair in either stance. */
-  var _boHipX=0.24, _boHipY=-0.25;
-  gun.position.x=_boHipX*(1-adsBlend);
-  gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
-  if(!game.reloading) gun.rotation.x=0.30*(1-adsBlend); /* reload owns the pitch while it runs */
-  gun.rotation.z=0.10*(1-adsBlend);
-  /* inward yaw so the muzzle points at the crosshair from the low-right
-     hip position: per-weapon (asin of the hip offset over the muzzle's
-     distance from the gun origin), capped so short weapons never tilt
-     absurdly. At full ADS the gun is centred and every offset is 0. */
-  var _wd=VM_DEF[game.weapon], _mz=_wd? ((_wd.len||0.46)-(_wd.zRear||0.07)) : 0.39;
-  gun.rotation.y=Math.min(0.30,Math.asin(Math.min(0.9,_boHipX/Math.max(0.2,_mz))))*(1-adsBlend);
-  muzzleFlash.position.x=_boHipX*(1-adsBlend);
+  /* Aim (Dec 12 — Steven: aim still off, 20th claimed fix): the
+     Black Ops low-right hip position was the cause. The gun sat
+     0.24 m right and 0.25 m low of centre, and the yaw needed to
+     point its muzzle at the crosshair from there is ~0.66 rad —
+     but the code capped it at 0.30, and the pitch at 0.30 vs the
+     ~0.57 needed — so the sights sat visibly low-right of the
+     crosshair while the bullet went to the crosshair. Aiming by
+     the sights missed; aiming by the crosshair felt wrong. Fixed
+     by centring the gun in BOTH stances, front sight tip on the
+     crosshair (adsGunY), barrel straight ahead: what you aim at
+     is what you hit, hip or ADS. The teacup hand and gun model
+     are untouched. */
+  gun.position.x=0;
+  gun.position.y=adsGunY()+_boBob;
+  if(!game.reloading) gun.rotation.x=0; /* reload owns the pitch while it runs */
+  gun.rotation.z=0;
+  gun.rotation.y=0;
+  muzzleFlash.position.x=0;
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
 }
 
@@ -6677,37 +6738,27 @@ function animate(){
   }
 }
 /* ================= LANDSCAPE ================= */
-/* Landscape is OPT-IN, never automatic (Dec 11): the old auto-force
-   rotated the whole stage sideways whenever a run started on a phone
-   held upright, and Steven's phone showed a sideways game with the
-   crosshair off the gun. Default is upright in the phone's own
-   orientation; the HUD "Landscape" button forces the rotated stage
-   for the rest of the run, and starting a new run goes back upright.
-   A real fullscreen + orientation lock is still tried first (Android
-   Chrome grants it; iOS Safari refuses). */
+/* NO forced landscape (Dec 12 — Steven: game rendered sideways
+   again on his upright phone, UPRIGHT button showing). The
+   force-land stage was the only way the game could ever render
+   sideways on an upright phone: one tap on the Landscape button
+   (topbar, easy to hit mid-play) rotated the whole stage 90° for
+   the rest of the run, and startGame still tried a real
+   orientation lock + fullscreen on every run. Both are gone.
+   The game now always renders in the phone's real orientation:
+   upright phone = upright game, turned phone = landscape game,
+   decided by the device, never by a button or a lock request.
+   The Landscape button is hidden; the fullscreen button stays,
+   user-initiated only. */
 var forceLand=false, landOptOut=false, landManual=false;
-function tryRealLandscape(){
-  if(!isTouch)return;
-  try{
-    var el=document.documentElement;
-    if(el.requestFullscreen){ var p=el.requestFullscreen(); if(p&&p.catch)p.catch(function(){}); }
-    if(screen.orientation&&screen.orientation.lock){ var q=screen.orientation.lock('landscape'); if(q&&q.catch)q.catch(function(){}); }
-  }catch(e){}
-}
+function tryRealLandscape(){ /* removed Dec 12: never lock orientation or force fullscreen on run start */ }
 function updateLandscape(){
-  var on= isTouch && landManual && !landOptOut && game.state==='playing' && innerHeight>innerWidth;
-  if(on!==forceLand){
-    forceLand=on;
-    document.body.classList.toggle('force-land',on);
-  }
-  $('rotBtn').textContent= on? '⟲ Upright' : '⟲ Landscape';
+  forceLand=false;
+  document.body.classList.remove('force-land');
+  var rb=$('rotBtn'); if(rb) rb.style.display='none';
   fitView();
 }
-$('rotBtn').addEventListener('click',function(){
-  if(forceLand){ landManual=false; landOptOut=true; }
-  else { landManual=true; landOptOut=false; tryRealLandscape(); }
-  updateLandscape();
-});
+$('rotBtn').addEventListener('click',function(){ /* disabled Dec 12: no forced landscape */ });
 /* fullscreen toggle (start screen, game over, and the HUD during play):
    entering fullscreen hides the host app's top/bottom bars, so the
    touch controls — FIRE included — sit fully clear. The controls
@@ -6718,7 +6769,7 @@ function toggleFullscreen(){
     if(fsActive()){ var ex=document.exitFullscreen||document.webkitExitFullscreen; if(ex)ex.call(document); }
     else{
       var el=document.documentElement, req=el.requestFullscreen||el.webkitRequestFullscreen;
-      if(req){ var p=req.call(el); if(p&&p.catch)p.catch(function(){}); tryRealLandscape(); }
+      if(req){ var p=req.call(el); if(p&&p.catch)p.catch(function(){}); }
       else if(game.state==='playing') showMsg('FULLSCREEN IS NOT AVAILABLE IN THIS BROWSER',2200);
     }
   }catch(e){}
@@ -6735,8 +6786,8 @@ $('fsBtn').addEventListener('click',toggleFullscreen);
 $('fsBtnStart').addEventListener('click',toggleFullscreen);
 $('fsBtnOver').addEventListener('click',toggleFullscreen);
 function fitView(){
-  var w= forceLand? innerHeight : innerWidth;
-  var h= forceLand? innerWidth : innerHeight;
+  var w= innerWidth;
+  var h= innerHeight;
   camera.aspect=w/h;
   /* portrait phones get a wider FOV so the horizontal view stays playable */
   camera.fov=camera.aspect<1? 90:74;
