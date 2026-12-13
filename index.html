@@ -5421,7 +5421,8 @@ function shoot(){
   var W=curW();
   if(W.melee){ game.fireCd=W.cd; swingKnife(); return; }
   if(W.ammo<=0){ SFX.dry(); startReload(); return; }
-  crosshairDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim — crosshairDir raycasts from the crosshair's real screen position, so the bullet lands on the crosshair even though the crosshair sits off the canvas centre in force-land (see crosshairDir) */
+  /* LANDSCAPE ONLY (Dec 13, Steven: "when I aim the bullet is going off to the right. In landscape mode."). In ADS the crosshair is hidden (opacity 0) and Steven aims with the sights, which sit at the screen centre (camera forward). But crosshairDir raycasts from the crosshair DOM element, which sits OFF-centre in force-land (the rotated stage + browser chrome crop it ~37px off centre), so the ADS bullet went to that off-centre spot — to the right of where the sights point. In force-land ADS only (adsBlend>0.5), fire along aimDir (camera forward = screen centre = where the sights point) instead. Hip fire in any mode and ADS in fullscreen keep crosshairDir — in hip the crosshair is visible and Steven aims with it (confirmed tracing to the crosshair Dec 13 11:12 AM), and in fullscreen the crosshair IS at the centre so crosshairDir and aimDir agree. */
+  if(forceLand&&adsBlend>0.5) aimDir(_v1); else crosshairDir(_v1); /* lock the shot to where the aim points RIGHT NOW, before the kick below moves it */
   W.ammo--; game.fireCd=W.cd;
   SFX.fire(game.weapon); /* every gun has its own voice now — see SFX.fire */
   muzzleFlash.color.setHex(W.energy?0x5eeaff:0xffc46b);
