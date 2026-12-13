@@ -3005,11 +3005,11 @@ function buildMall(B){
     grp.traverse(function(m){ if(m.isMesh){ m.castShadow=false; m.userData.dprop=dp; hitMeshes.push(m); wallHitMeshes.push(m); } });
     return grp;
   }
-  function bx(grp,col,cx,cy,cz,sx,sy,sz){
+  function fbx(grp,col,cx,cy,cz,sx,sy,sz){
     var b=new BoxBatch(); b.add(cx,cy,cz,sx,sy,sz);
     var m=b.mesh(lam(col)); grp.add(m); return m;
   }
-  function bxMulti(grp,col,list){
+  function fbxM(grp,col,list){
     var b=new BoxBatch();
     list.forEach(function(q){ b.add(q[0],q[1],q[2],q[3],q[4],q[5]); });
     var m=b.mesh(lam(col)); grp.add(m); return m;
@@ -3021,19 +3021,19 @@ function buildMall(B){
       var L=alongZ?[0,0.78,-1.1,0.06,1.55,0.06]:[-1.1,0.78,0,0.06,1.55,0.06];
       var R=alongZ?[0,0.78,1.1,0.06,1.55,0.06]:[1.1,0.78,0,0.06,1.55,0.06];
       var bar=alongZ?[0,1.52,0,0.05,0.05,2.3]:[0,1.52,0,2.3,0.05,0.05];
-      bxMulti(grp,0x8c949a,[L,R,bar]);
+      fbxM(grp,0x8c949a,[L,R,bar]);
       for(var i=0;i<6;i++){
         var t=-0.95+i*0.38, col=clothCols[(seed+i)%clothCols.length];
-        if(alongZ) bx(grp,col,0,1.02,t,0.42,0.95,0.3);
-        else bx(grp,col,t,1.02,0,0.3,0.95,0.42);
+        if(alongZ) fbx(grp,col,0,1.02,t,0.42,0.95,0.3);
+        else fbx(grp,col,t,1.02,0,0.3,0.95,0.42);
       }
     });
   }
   function mannequin(x,z,y0,seed){
     piece(x,z,y0,0.55,0.55,1.6,'cloth',function(grp){
-      bxMulti(grp,0x3a3d40,[[0,0.03,0,0.5,0.06,0.5],[0,0.5,0,0.07,0.95,0.07]]);
-      bx(grp,clothCols[seed%clothCols.length],0,1.22,0,0.44,0.72,0.3);
-      bx(grp,0xc8b8a8,0,1.68,0,0.2,0.22,0.2);
+      fbxM(grp,0x3a3d40,[[0,0.03,0,0.5,0.06,0.5],[0,0.5,0,0.07,0.95,0.07]]);
+      fbx(grp,clothCols[seed%clothCols.length],0,1.22,0,0.44,0.72,0.3);
+      fbx(grp,0xc8b8a8,0,1.68,0,0.2,0.22,0.2);
     });
   }
   function shelfUnit(x,z,y0,alongZ,seed,goodsCol){
@@ -3045,18 +3045,18 @@ function buildMall(B){
       });
       frame.push(alongZ?[0,0.95,-1.27,0.6,1.9,0.07]:[-1.27,0.95,0,0.07,1.9,0.6]);
       frame.push(alongZ?[0,0.95,1.27,0.6,1.9,0.07]:[1.27,0.95,0,0.07,1.9,0.6]);
-      bxMulti(grp,0x5a4a38,frame);
+      fbxM(grp,0x5a4a38,frame);
       for(var sh=0;sh<3;sh++) for(var i=0;i<5;i++){
         var t=-1.0+i*0.5+((seed+sh+i)%3)*0.06, sy2=0.38+sh*0.6;
         goods.push(alongZ?[0,sy2,t,0.42,0.4,0.36]:[t,sy2,0,0.36,0.4,0.42]);
       }
-      bxMulti(grp,goodsCol,goods);
+      fbxM(grp,goodsCol,goods);
     });
   }
   function counter(x,z,y0,w,col,topCol){
     piece(x,z,y0,w,0.85,1.05,'wood',function(grp){
-      bx(grp,col,0,0.5,0,w,1.0,0.8);
-      bx(grp,topCol,0,1.04,0,w+0.15,0.09,0.95);
+      fbx(grp,col,0,0.5,0,w,1.0,0.8);
+      fbx(grp,topCol,0,1.04,0,w+0.15,0.09,0.95);
     });
   }
   function sofa(x,z,y0,alongZ,col){
@@ -3065,12 +3065,12 @@ function buildMall(B){
       var L=[];
       if(alongZ){ L=[[0,0.32,0,1.0,0.5,2.3],[-0.38,0.72,0,0.28,0.85,2.3],[0,0.62,-1.02,1.0,0.62,0.26],[0,0.62,1.02,1.0,0.62,0.26]]; }
       else { L=[[0,0.32,0,2.3,0.5,1.0],[0,0.72,-0.38,2.3,0.85,0.28],[-1.02,0.62,0,0.26,0.62,1.0],[1.02,0.62,0,0.26,0.62,1.0]]; }
-      bxMulti(grp,col,L);
+      fbxM(grp,col,L);
     });
   }
   function tableSet(x,z,y0,col){
     piece(x,z,y0,1.5,1.5,0.78,'wood',function(grp){
-      bxMulti(grp,col,[[0,0.74,0,1.3,0.08,1.3],[0,0.37,0,0.14,0.74,0.14],
+      fbxM(grp,col,[[0,0.74,0,1.3,0.08,1.3],[0,0.37,0,0.14,0.74,0.14],
         [0.95,0.45,0,0.45,0.08,0.45],[-0.95,0.45,0,0.45,0.08,0.45],
         [0,0.45,0.95,0.45,0.08,0.45],[0,0.45,-0.95,0.45,0.08,0.45]]);
     });
@@ -3078,37 +3078,37 @@ function buildMall(B){
   function bed(x,z,y0,alongZ,col){
     var w=alongZ?1.6:2.2, d=alongZ?2.2:1.6;
     piece(x,z,y0,w,d,0.75,'cloth',function(grp){
-      bx(grp,0x4a3826,0,0.22,0,w,0.34,d);
-      bx(grp,0xd8d2c4,0,0.5,0,w-0.12,0.24,d-0.12);
-      bx(grp,col,alongZ?0:0.35,0.58,alongZ?0.35:0,alongZ?w-0.16:w-0.85,0.12,alongZ?d-0.85:d-0.16);
-      bx(grp,0xf0ead8,alongZ?0:-0.78,0.64,alongZ?-0.78:0,alongZ?0.9:0.45,0.14,alongZ?0.45:0.9);
+      fbx(grp,0x4a3826,0,0.22,0,w,0.34,d);
+      fbx(grp,0xd8d2c4,0,0.5,0,w-0.12,0.24,d-0.12);
+      fbx(grp,col,alongZ?0:0.35,0.58,alongZ?0.35:0,alongZ?w-0.16:w-0.85,0.12,alongZ?d-0.85:d-0.16);
+      fbx(grp,0xf0ead8,alongZ?0:-0.78,0.64,alongZ?-0.78:0,alongZ?0.9:0.45,0.14,alongZ?0.45:0.9);
     });
   }
   function displayCase(x,z,y0,w){
     piece(x,z,y0,w,0.8,1.15,'glass',function(grp){
-      bx(grp,0x3a3d40,0,0.32,0,w,0.64,0.78);
+      fbx(grp,0x3a3d40,0,0.32,0,w,0.64,0.78);
       var gm=new THREE.Mesh(new THREE.BoxGeometry(w-0.08,0.48,0.7),mallGlassMat);
       gm.position.y=0.9; grp.add(gm);
-      bx(grp,0xc8a83a,0,0.72,0,w-0.5,0.1,0.4);
+      fbx(grp,0xc8a83a,0,0.72,0,w-0.5,0.1,0.4);
     });
   }
   function arcadeCab(x,z,y0,faceIn,seed){
     var cols=[0x6e2e4a,0x2e4a6e,0x2e6e4a,0x6e5a1e];
     piece(x,z,y0,0.85,0.9,1.85,'metal',function(grp){
-      bx(grp,cols[seed%4],0,0.92,0,0.85,1.85,0.9);
+      fbx(grp,cols[seed%4],0,0.92,0,0.85,1.85,0.9);
       var scr=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.55,0.06),
         new THREE.MeshLambertMaterial({color:0x101820,emissive:[0x2a9ad8,0xd84a8a,0x4ad86e,0xd8b42a][seed%4],emissiveIntensity:1.6}));
       scr.position.set(0,1.38,-faceIn*0.46); grp.add(scr);
-      bx(grp,0x1c1e20,0,0.92,-faceIn*0.48,0.7,0.1,0.12);
+      fbx(grp,0x1c1e20,0,0.92,-faceIn*0.48,0.7,0.1,0.12);
     });
   }
   function freezer(x,z,y0,w){
     piece(x,z,y0,w,0.95,1.0,'metal',function(grp){
-      bx(grp,0xd8dce0,0,0.48,0,w,0.96,0.92);
+      fbx(grp,0xd8dce0,0,0.48,0,w,0.96,0.92);
       var gm=new THREE.Mesh(new THREE.BoxGeometry(w-0.15,0.08,0.75),mallGlassMat);
       gm.position.y=1.0; grp.add(gm);
-      bx(grp,0xe8a8c8,-w/4,0.82,0,w/2-0.2,0.22,0.6);
-      bx(grp,0xa8d8e8,w/4,0.82,0,w/2-0.2,0.22,0.6);
+      fbx(grp,0xe8a8c8,-w/4,0.82,0,w/2-0.2,0.22,0.6);
+      fbx(grp,0xa8d8e8,w/4,0.82,0,w/2-0.2,0.22,0.6);
     });
   }
   /* theme layouts: v = metres in from the storefront (front 0, back
@@ -3169,11 +3169,11 @@ function buildMall(B){
            so the run-through isn't empty rooms */
         shelfUnit(xc2-2.7,frontZ+faceIn*7,tf*FH,true,ti+tf,0x6a6258);
         piece(xc2+2.6,frontZ+faceIn*5,tf*FH,1.4,1.4,1.4,'wood',function(grp){
-          bx(grp,0x7a6248,0,0.45,0,1.3,0.9,1.3);
-          bx(grp,0x8a7252,0.15,1.15,0.1,0.95,0.55,0.95);
+          fbx(grp,0x7a6248,0,0.45,0,1.3,0.9,1.3);
+          fbx(grp,0x8a7252,0.15,1.15,0.1,0.95,0.55,0.95);
         });
         piece(xc2+2.6,frontZ+faceIn*10,tf*FH,1.4,1.4,0.95,'wood',function(grp){
-          bx(grp,0x6e5638,0,0.45,0,1.3,0.9,1.3);
+          fbx(grp,0x6e5638,0,0.45,0,1.3,0.9,1.3);
         });
       }
     }
