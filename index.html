@@ -6718,7 +6718,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=forceLand?0.26:0.20, _boHipY=forceLand?-0.32:-0.25; /* LANDSCAPE ONLY (Dec 13, Steven: bullet now traces to the crosshair — good sign — "We need to move the gun down into the right. So it can actually line up straight."). In force-land the hip gun moves down-right from 0.20, -0.25 to 0.26, -0.32 so the barrel lines up straight with the crosshair. Fullscreen/upright stays at the original perfect 0.20, -0.25, untouched. Rotation order stays the default XYZ in both modes. */
+  var _boHipX=forceLand?0.29:0.20, _boHipY=forceLand?-0.32:-0.25; /* LANDSCAPE ONLY (Dec 13, Steven: "needs to sit a little more to the right it's down far enough"). In force-land the hip gun sits a little more to the right — 0.26 to 0.29 — while the down position stays at -0.32, which is far enough. Fullscreen/upright stays at the original perfect 0.20, -0.25, untouched. Rotation order stays the default XYZ in both modes. */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
