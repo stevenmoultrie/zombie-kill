@@ -296,6 +296,7 @@
         <button class="boardBtn" data-board="1"><span class="bn">Ghost Town</span><span class="bd">Dusty streets, a saloon &amp; a three-story hotel to fight through</span></button>
         <button class="boardBtn" data-board="2"><span class="bn">Drowned Swamp</span><span class="bd">Thick fog — stilt houses rise out of the mist</span></button>
         <button class="boardBtn" data-board="3"><span class="bn">The Haunted Asylum</span><span class="bd">Six-story buildings — stairs, windows &amp; fire escapes</span></button>
+        <button class="boardBtn" data-board="4"><span class="bn">The Abandoned Mall</span><span class="bd">Two floors, two dozen shops — some open, some shuttered, all connected</span></button>
       </div>
       <div class="bpNote">From your pick, the board cycles to the next one every 3 waves — and it only ever changes in the break between waves, never mid-wave.</div>
     </div>
@@ -888,9 +889,33 @@ var chunkGeo=new THREE.BoxGeometry(0.17,0.17,0.17);
 var plankGeo=new THREE.BoxGeometry(0.11,0.03,0.68);
 var panelGeo=new THREE.BoxGeometry(0.44,0.04,0.44);
 var crateWoodCols=[0x9a7a4c,0x77572f,0xb08d57,0x5d4225,0x8a6a3e,0xc19a63];
-function regProp(kind,x,z,cy,nodes,ob,surf){
-  var d={kind:kind,x:x,z:z,cy:cy,nodes:nodes,ob:ob,surf:surf||null,dead:false};
+function regProp(kind,x,z,cy,nodes,ob,surf,opts){
+  /* opts (mall board): {hp, boxes:[boxCollider...], floorY} — interior
+     furniture collides with height-aware boxes instead of a ground
+     circle obstacle, carries hit points so bullets can break it, and
+     remembers its floor so a ground-floor blast doesn't wreck the
+     floor above through the slab */
+  var hp0={glass:1,wood:80,barrel:120,stone:170,tree:120,lamp:60,metal:210,cloth:60}[kind]||100;
+  var d={kind:kind,x:x,z:z,cy:cy,nodes:nodes,ob:ob,surf:surf||null,dead:false,
+    hp:(opts&&opts.hp!==undefined)?opts.hp:hp0,
+    boxes:(opts&&opts.boxes)||null, floorY:(opts&&opts.floorY)||0};
   dprops.push(d); return d;
+}
+/* bullet damage to a registered prop (mall furniture, storefront
+   glass): chips fly on every hit, the prop wrecks at zero hp through
+   the same destroyProp path explosions use */
+function damageProp(d,dmg,point){
+  if(!d||d.dead)return;
+  d.hp-=dmg;
+  if(d.hp>0){
+    var ctr=point||new THREE.Vector3(d.x,d.cy,d.z);
+    if(d.kind==='glass'){ burst(ctr,0xbfe0dc,5,2.2,1.6); SFX.glass(); }
+    else if(d.kind==='metal'){ burst(ctr,0xffc46b,4,2.4,1.4); SFX.impact('metal'); }
+    else if(d.kind==='stone'){ burst(ctr,0xb3aa99,4,2.0,1.2); SFX.impact('stone'); }
+    else { burst(ctr,0xa98f66,4,2.0,1.2); SFX.impact('wood'); }
+    return;
+  }
+  destroyProp(d,point?point.x:d.x,point?point.z:d.z);
 }
 function crate(x,z,s,ry){
   var grp=new THREE.Group();
@@ -958,8 +983,21 @@ function lamp(x,z){
    remains fly outward as debris on the shared parts system. */
 function destroyProp(d,bx,bz){
   if(!d||d.dead)return; d.dead=true;
-  for(var i=0;i<d.nodes.length;i++){ var nd=d.nodes[i]; if(nd.parent)nd.parent.remove(nd); }
+  for(var i=0;i<d.nodes.length;i++){ var nd=d.nodes[i]; if(nd.parent)nd.parent.remove(nd);
+    /* mall props register their meshes for bullet hits — a wrecked
+       prop must leave the raycast lists or bullets keep hitting air
+       where it stood */
+    nd.traverse(function(m){ if(!m.isMesh)return;
+      var hi=hitMeshes.indexOf(m); if(hi>=0)hitMeshes.splice(hi,1);
+      var wi=wallHitMeshes.indexOf(m); if(wi>=0)wallHitMeshes.splice(wi,1);
+    });
+  }
   var oi=obstacles.indexOf(d.ob); if(oi>=0)obstacles.splice(oi,1);
+  if(d.boxes){ for(var bx2=0;bx2<d.boxes.length;bx2++){ var bb=d.boxes[bx2];
+    var ci=boxColliders.indexOf(bb); if(ci>=0)boxColliders.splice(ci,1);
+    var wi2=wallColliders.indexOf(bb); if(wi2>=0)wallColliders.splice(wi2,1);
+    var si2=standColliders.indexOf(bb); if(si2>=0)standColliders.splice(si2,1);
+  } }
   if(d.surf){ var si=surfaces.indexOf(d.surf); if(si>=0)surfaces.splice(si,1); }
   if(d.surf&&d.surf.top>0.5&&typeof bottles!=='undefined'){
     for(var bi=bottles.length-1;bi>=0;bi--){ var bo=bottles[bi]; if(bo.dead)continue;
@@ -1006,6 +1044,27 @@ function destroyProp(d,bx,bz){
     SFX.impact('wood');
   }
   else if(d.kind==='lamp'){ debris(ctr,nrm,chunkGeo,[0x5c5c5c,0xffd9a0,0x8c8c8c],Math.max(5,n-4),5.5,1.1,0.5); burst(ctr,0xffc46b,6,3.5,3.5); SFX.glass(); }
+  else if(d.kind==='glass'){
+    /* storefront / display glass: a sheet of shards rains out of the
+       frame — the opening it leaves is jumpable, which is the point */
+    debris(ctr,nrm,chunkGeo,[0xbfe0dc,0x8fb8b4,0xd8ecea,0x6e9490],n+5,4.2,0.9,0.4);
+    burst(ctr,0xbfe0dc,7,2.6,1.8);
+    SFX.glass();
+  }
+  else if(d.kind==='metal'){
+    debris(ctr,nrm,chunkGeo,[0x8c949a,0x5c646a,0xb8bec2,0x464c52],n,5.6,1.15,0.5);
+    debris(ctr,nrm,panelGeo,[0x767e84,0x9aa2a8], IS_COARSE?1:2, 4.8,1.3,0.5);
+    if(typeof dustPuff==='function') dustPuff(ctr,UP,0x8a8f8a,1.3);
+    burst(ctr,0xffc46b,5,3.0,2.0);
+    SFX.impact('metal');
+  }
+  else if(d.kind==='cloth'){
+    /* clothing rack / mannequin: garments burst off the rail in a
+       soft spray of fabric colours */
+    debris(ctr,nrm,partGeo,[0x7a4a52,0x4a5a7a,0x8a7a4a,0x5a6e52,0x9a8a9a],n+3,3.8,0.8,0.45);
+    debris(ctr,nrm,chunkGeo,[0x8c949a,0x5c646a],Math.max(4,n-5),4.6,1.0,0.45);
+    SFX.impact('wood');
+  }
 }
 /* ================= ENTERABLE BUILDINGS ================= */
 /* Every board has buildings you can fight through floor by floor: a
@@ -1041,6 +1100,16 @@ for(var amI=0;amI<asylumMats.length;amI++){ asylumMats[amI].map=plasterTex; asyl
 trimMat.map=plasterTex; trimMat.bumpMap=plasterTex; trimMat.bumpScale=0.15;
 asylumFloorMat.map=woodPlankTex; asylumFloorMat.bumpMap=woodPlankTex; asylumFloorMat.bumpScale=0.3;
 var roofMat=new THREE.MeshStandardMaterial({color:0x241d18,roughness:1});
+/* Abandoned Mall materials (board 4 only): pale sage concourse walls,
+   worn pale tile floors, cold storefront glass, galvanised shutters */
+var mallWallMat=new THREE.MeshStandardMaterial({color:0x7e8a80,roughness:.92});
+mallWallMat.map=plasterTex; mallWallMat.bumpMap=plasterTex; mallWallMat.bumpScale=0.18;
+var mallFloorMat=new THREE.MeshStandardMaterial({color:0xa9a894,roughness:.55,metalness:.08});
+mallFloorMat.map=plasterTex; mallFloorMat.bumpMap=plasterTex; mallFloorMat.bumpScale=0.1;
+var mallGlassMat=new THREE.MeshStandardMaterial({color:0x9fc4c2,roughness:.12,metalness:.2,transparent:true,opacity:.38});
+var shutterMat=new THREE.MeshStandardMaterial({color:0x767e84,roughness:.5,metalness:.6});
+var mallGlowMat=new THREE.MeshStandardMaterial({color:0x1c2422,emissive:0xcfe8dc,emissiveIntensity:2.2,roughness:.6});
+var leafMat=new THREE.MeshStandardMaterial({color:0x3d5a34,roughness:1});
 /* Haunted Asylum interior materials (board 3 only): painted medical
    metal, dingy sheets and blankets, padded-cell vinyl, scattered
    paper, and a faded red for the cabinet crosses */
@@ -2351,9 +2420,9 @@ function buildFence(){
 })();
 
 /* ================= BOARDS ================= */
-/* Four arenas, one every three waves, cycling: the graveyard, a desert
-   ghost town, a drowned swamp, and the haunted asylum. Same controls, weapons and zombies —
-   only the ground, light, fog and obstacle layout change.
+/* Five arenas, one every three waves, cycling: the graveyard, a desert
+   ghost town, a drowned swamp, the haunted asylum, and the abandoned
+   mall (board 4, built by buildMall instead of hauntedBuilding).
    props: ['c',x,z,size,rot]=crate ['b',x,z]=barrel ['t',x,z,rot]=tombstone
           ['T',x,z,size]=dead tree ['l',x,z]=lamp */
 var silMat=new THREE.MeshBasicMaterial({color:0x0d120d});
@@ -2411,7 +2480,14 @@ var BOARDS=[
      ['b',-16,-21],['b',16,-11],['b',-14,11],['b',25,20],['b',4,-14],
      ['t',-6,-22,.5],['t',7,22,1.1],['t',-30,0,.8],['t',30,-2,.3],
      ['T',-32,-26,1.2],['T',32,26,1.1],['T',-33,24,1.3],['T',33,-26,1],
-     ['l',-8,-7],['l',9,-9],['l',-8,9],['l',8,7]] }
+     ['l',-8,-7],['l',9,-9],['l',-8,9],['l',8,7]] },
+ { name:'THE ABANDONED MALL', mall:true, bg:0x0d1517, fog:0x12201f, fogD:0.018, gBase:'#26282a', gSpeck:'150,155,150', road:0x1c1e20,
+   amb:[0x5e7a78,1.5], moon:[0xcfe8e2,1.9], hemiSky:0x4a6663, hemiGnd:0x10151a, hemiInt:1.1, lamp:0xbfe8d8, wx:{rain:0,bolt:0,fogX:0.008,sun:0,snow:0},
+   start:[33,0], xbarrels:[[24,0],[-24,0],[31,8],[31,-8],[-31,8],[-31,-8],[0,27],[0,-27]],
+   pickups:{ar:[-23,13],smg:[14,-13],revolver:[-5,13],shotgun:[23,-13],grenade:[5,13],sniper:[-14,-13],rocket:[23,13],blaster:[-23,-13]},
+   props:[['l',33,14],['l',33,-14],['l',-33,14],['l',-33,-14],['l',0,30],['l',0,-30],
+     ['c',31,4,1.6,.4],['c',-31,-4,1.6,.9],['c',12,27,1.5,.2],['c',-12,-27,1.5,.7],['c',24,-26,1.4,.3],['c',-24,26,1.4,1.1],
+     ['b',30,-3],['b',-30,3],['b',6,28],['b',-6,-28]] }
 ];
 /* ================= BREAKABLE BOTTLES ================= */
 /* Glass bottles standing on the boards' flat surfaces — crate and
@@ -2492,6 +2568,193 @@ function shatterBottle(b,point){
   glowFlash(p,0x8fce4e,0.5);
   SFX.glass();
 }
+/* ================= ABANDONED MALL (board 4, Dec 13 2026) =================
+   Steven's fifth board: a two-floor mall around a central concourse
+   with an open atrium and skylight. 24 shops (6 per side per floor) —
+   about 10 open with glass storefronts you can shoot through and jump
+   out of, the rest shuttered closed. Closed does not mean sealed:
+   connecting doors in every partition link shop to shop, so you can
+   run through an open shop, through a shuttered one whose front is
+   locked, and out the next open shop. Zombies route the same way.
+   Phase 1 (this build): structure, connected shops, glass fronts,
+   two staircases, parking lot. Themed destructible interiors,
+   escalators and elevators land in later phases.
+   Footprint x±28 z±20 keeps the corners (34.4 m) inside the zombie
+   spawn ring (36–43 m), so the horde always spawns outside and pours
+   in through the east/west entrances. */
+function buildMall(B){
+  var wallB=new BoxBatch(), floorB=new BoxBatch(), woodB=new BoxBatch(), metalB=new BoxBatch(),
+      glowB=new BoxBatch(), trimB=new BoxBatch(), darkB=new BoxBatch(), stoneB=new BoxBatch(),
+      shutB=new BoxBatch();
+  var MW=28, MD=20, CW=6, AW=3, NS=6, SW=56/NS;
+  buildingZones.push({minX:-MW-2.4,maxX:MW+2.4,minZ:-MD-2.4,maxZ:MD+2.4,top:2*FH});
+  floorB.add(0,0.01,0,56,0.02,40); /* interior tile, visual only — feet stay on ground support */
+  function shopCx(i){ return -MW+SW*(i+0.5); }
+  var openG={N:[0,2,4],S:[1,3,5]}, openU={N:[1,4],S:[2,5]};
+  function isOpen(side,floor,i){ return (floor===0?openG:openU)[side].indexOf(i)>=0; }
+  function pt(x,y,z,i,dist){ var p=new THREE.PointLight(0xd8f0e4,i,dist,1.8); p.position.set(x,y,z); boardGroup.add(p); }
+  /* breakable storefront glass: pane mesh + wall collider + dprop.
+     A bullet (or blast) shatters it and the window opening — sill
+     0.9, lintel 2.05 — is jumpable, exactly like building windows. */
+  function glassPane(x,y,z,w,alongX,floorY){
+    var pane=new THREE.Mesh(new THREE.BoxGeometry(alongX?w:0.06,1.15,alongX?0.06:w),mallGlassMat);
+    pane.position.set(x,y,z); boardGroup.add(pane);
+    var box={minX:x-(alongX?w/2:0.05),maxX:x+(alongX?w/2:0.05),
+             minZ:z-(alongX?0.05:w/2),maxZ:z+(alongX?0.05:w/2),
+             bottom:y-0.575,top:y+0.575,wall:true};
+    boxColliders.push(box);
+    var d=regProp('glass',x,z,y,[pane],null,null,{boxes:[box],floorY:floorY});
+    pane.userData.dprop=d; hitMeshes.push(pane); wallHitMeshes.push(pane);
+  }
+  /* exterior shell: blank north/south backs, east/west entrances
+     with a glazed atrium end-window above each */
+  towerWall(wallB,0,MD,56,true,0,[]);   towerWall(wallB,0,MD,56,true,FH,[]);
+  towerWall(wallB,0,-MD,56,true,0,[]);  towerWall(wallB,0,-MD,56,true,FH,[]);
+  towerWall(wallB,MW,0,40,false,0,[{at:0,w:9,type:'door'}]);
+  towerWall(wallB,-MW,0,40,false,0,[{at:0,w:9,type:'door'}]);
+  towerWall(wallB,MW,0,40,false,FH,[{at:0,w:11,type:'window'}]);
+  towerWall(wallB,-MW,0,40,false,FH,[{at:0,w:11,type:'window'}]);
+  glassPane(MW,FH+1.475,0,11,false,FH);
+  glassPane(-MW,FH+1.475,0,11,false,FH);
+  /* shop fronts: open = wide door + two glass display windows + lit
+     sign; closed = solid wall, galvanised shutter, dead sign */
+  function shopFront(side,floor){
+    var z=(side==='N'?CW:-CW), y0=floor*FH, gaps=[], i, xc;
+    for(i=0;i<NS;i++){ if(!isOpen(side,floor,i))continue; xc=shopCx(i);
+      gaps.push({at:xc,w:3.2,type:'door'});
+      gaps.push({at:xc-3.1,w:2.4,type:'window'});
+      gaps.push({at:xc+3.1,w:2.4,type:'window'});
+    }
+    towerWall(wallB,0,z,56,true,y0,gaps);
+    var face=(side==='N'?-1:1); /* toward the concourse */
+    for(i=0;i<NS;i++){ xc=shopCx(i);
+      trimB.add(xc,y0+2.62,z+face*0.3,7.6,0.55,0.18);
+      if(isOpen(side,floor,i)){
+        glassPane(xc-3.1,y0+1.475,z,2.4,true,y0);
+        glassPane(xc+3.1,y0+1.475,z,2.4,true,y0);
+        glowB.add(xc,y0+2.62,z+face*0.42,7.0,0.34,0.06);
+      } else {
+        shutB.add(xc,y0+1.3,z+face*0.32,8.2,2.6,0.1);
+        for(var sl=0;sl<6;sl++) metalB.add(xc,y0+0.28+sl*0.42,z+face*0.38,8.2,0.05,0.04);
+        darkB.add(xc,y0+2.62,z+face*0.42,7.0,0.34,0.06);
+      }
+    }
+  }
+  shopFront('N',0); shopFront('S',0); shopFront('N',1); shopFront('S',1);
+  /* partitions with connecting doors — the shop-to-shop run-through */
+  for(var f=0;f<2;f++) for(var pi=1;pi<NS;pi++){ var px=-MW+SW*pi;
+    towerWall(wallB,px,13,14,false,f*FH,[{at:0,w:2.2,type:'door'}]);
+    towerWall(wallB,px,-13,14,false,f*FH,[{at:0,w:2.2,type:'door'}]);
+  }
+  /* upper floor: balcony walkways + shop floors, atrium open between,
+     stair wells cut over the two flights */
+  slabWithHole(floorB,-MW,MW,AW,MD, 10,15.6,AW,CW, FH);
+  slabWithHole(floorB,-MW,MW,-MD,-AW, -15.6,-10,-CW,-AW, FH);
+  /* roof with skylight over the atrium */
+  slabWithHole(darkB,-MW,MW,-MD,MD, -MW,MW,-AW,AW, 2*FH);
+  /* atrium railings */
+  [-AW,AW].forEach(function(rz){
+    metalB.add(0,FH+1.02,rz,56,0.06,0.06);
+    metalB.add(0,FH+0.55,rz,56,0.04,0.04);
+    for(var rp=-26;rp<=26;rp+=4) metalB.add(rp,FH+0.51,rz,0.05,1.02,0.05);
+    boxColliders.push({minX:-MW,maxX:MW,minZ:rz-0.05,maxZ:rz+0.05,bottom:FH,top:FH+1.05,wall:true});
+  });
+  /* staircases: NE flight rises eastward, SW rises westward, both
+     landing on their balcony walkway. Nav kind1/kind2 pair per
+     flight (own bid) with kind0 nodes at foot and landing inside
+     the 1.35 m link radius buildNav allows stair points. */
+  function mallStair(xBot,zC,dir){
+    var steps=14, run=0.4, rise=FH/steps, wid=2.6, k;
+    for(k=0;k<steps;k++){
+      var tx=xBot+dir*(k+0.5)*run, top=(k+1)*rise;
+      woodB.add(tx,top-0.15,zC,run,0.3,wid);
+      trimB.add(tx-dir*(run/2-0.035),top-0.025,zC,0.07,0.05,wid);
+      boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:top-0.3,top:top,stand:true,stair:true});
+      /* solid stepped underside: nobody walks under the low treads
+         and clips the camera through them; the fill tops sit below
+         tread level so climbers never collide with them */
+      if(top>0.4){
+        woodB.add(tx,(top-0.3)/2,zC,run,top-0.3,wid);
+        boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:0,top:top-0.3,wall:true});
+      }
+    }
+    var len=Math.sqrt(Math.pow(steps*run,2)+FH*FH), ang=Math.atan2(FH,steps*run), midX=xBot+dir*steps*run/2;
+    [-1,1].forEach(function(s){
+      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.07,0.07),metalMat);
+      rail.position.set(midX,FH/2+0.95,zC+s*(wid/2-0.08));
+      rail.rotation.z=dir*ang; boardGroup.add(rail);
+      [1,6,11].forEach(function(kk){
+        metalB.add(xBot+dir*(kk+0.5)*run,(kk+1)*rise+0.45,zC+s*(wid/2-0.08),0.05,0.9,0.05);
+      });
+    });
+    var bid=++curNavBid;
+    navNodes.push({x:xBot-dir*0.8,z:zC,y:0,kind:1,bid:bid});
+    navNodes.push({x:xBot+dir*(steps*run+0.8),z:zC,y:FH,kind:2,bid:bid});
+    navNodes.push({x:xBot-dir*1.6,z:zC,y:0,kind:0,bid:bid});
+    navNodes.push({x:xBot+dir*(steps*run+1.6),z:zC,y:FH,kind:0,bid:bid});
+  }
+  mallStair(10,4.5,1);
+  mallStair(-10,-4.5,-1);
+  /* concourse + balcony route nodes, shop-centre nodes (open AND
+     shuttered — the horde runs shop to shop too), supply spots in
+     the open shops grouped into four quadrant bids */
+  var qBid={}; ['N0','S0','N1','S1'].forEach(function(q){ qBid[q]=++curNavBid; });
+  [-24,-16,-8,0,8,16,24].forEach(function(nx){
+    navNodes.push({x:nx,z:0,y:0,kind:0,bid:0});
+    navNodes.push({x:nx,z:4.5,y:FH,kind:0,bid:0});
+    navNodes.push({x:nx,z:-4.5,y:FH,kind:0,bid:0});
+  });
+  for(var fl=0;fl<2;fl++) ['N','S'].forEach(function(side){
+    var zc=(side==='N'?13:-13), y0=fl*FH;
+    for(var i=0;i<NS;i++){ var xc=shopCx(i);
+      navNodes.push({x:xc,z:zc,y:y0,kind:0,bid:0});
+      if(isOpen(side,fl,i)){
+        supplySpots.push({x:xc+2.2,z:zc+(side==='N'?-2:2),y:y0,bid:qBid[side+fl]});
+        supplySpots.push({x:xc-2.2,z:zc+(side==='N'?2:-2),y:y0,bid:qBid[side+fl]});
+        glowB.add(xc,y0+FH-0.16,zc,3.2,0.1,1.0);
+        pt(xc,y0+2.45,zc,11,14);
+      }
+    }
+  });
+  /* concourse light: skylight beams, hanging fixtures, walkway
+     strips, four real point lights down the atrium */
+  for(var bi=0;bi<NS;bi++){ var bx=shopCx(bi);
+    darkB.add(bx,2*FH-0.09,0,0.35,0.18,6.4);
+    metalB.add(bx,5.85,0,0.05,0.5,0.05);
+    glowB.add(bx,5.55,0,2.6,0.12,0.7);
+    glowB.add(bx,2*FH-0.18,4.5,2.6,0.1,0.7);
+    glowB.add(bx,2*FH-0.18,-4.5,2.6,0.1,0.7);
+  }
+  [-21,-7,7,21].forEach(function(lx){ pt(lx,4.7,0,17,21); });
+  /* destructible concourse furniture: planters and benches bullets
+     and blasts wreck like the outdoor props */
+  function planter(x,z){
+    var grp=new THREE.Group();
+    var base=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.85,1.5),stoneMat); base.position.y=0.425; base.castShadow=true; grp.add(base);
+    var top=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.35,1.3),leafMat); top.position.y=1.0; grp.add(top);
+    grp.position.set(x,0,z); boardGroup.add(grp);
+    var ob={x:x,z:z,r:1.55,stand:true,top:1.18}; obstacles.push(ob);
+    var sf={x:x,z:z,top:1.18,r:0.8}; surfaces.push(sf);
+    var d=regProp('stone',x,z,0.6,[grp],ob,sf,{floorY:0});
+    grp.traverse(function(m){ if(m.isMesh){ m.userData.dprop=d; hitMeshes.push(m); wallHitMeshes.push(m); } });
+  }
+  function bench(x,z){
+    var grp=new THREE.Group();
+    var seat=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,0.75),woodMat); seat.position.y=0.52; seat.castShadow=true; grp.add(seat);
+    var back=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.55,0.1),woodMat); back.position.set(0,0.85,-0.33); grp.add(back);
+    [-1.1,1.1].forEach(function(lx){ var leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.52,0.65),metalMat); leg.position.set(lx,0.26,0); grp.add(leg); });
+    grp.position.set(x,0,z); boardGroup.add(grp);
+    var ob={x:x,z:z,r:1.15,stand:true,top:0.58}; obstacles.push(ob);
+    var sf={x:x,z:z,top:0.58,r:0.7}; surfaces.push(sf);
+    var d=regProp('wood',x,z,0.55,[grp],ob,sf,{floorY:0});
+    grp.traverse(function(m){ if(m.isMesh){ m.userData.dprop=d; hitMeshes.push(m); wallHitMeshes.push(m); } });
+  }
+  planter(18,0); planter(-18,0);
+  bench(9,0); bench(-9,0); bench(0,2.2); bench(0,-2.2);
+  flushBatch(wallB,mallWallMat); flushBatch(floorB,mallFloorMat); flushBatch(woodB,woodDark);
+  flushBatch(metalB,metalMat); flushBatch(glowB,mallGlowMat); flushBatch(trimB,trimMat);
+  flushBatch(darkB,roofMat); flushBatch(stoneB,stoneMat); flushBatch(shutB,shutterMat);
+}
 function buildBoard(idx){
   var B=BOARDS[idx];
   if(boardGroup){
@@ -2533,21 +2796,21 @@ function buildBoard(idx){
     else if(pr[0]==='T')deadTree(pr[1],pr[2],pr[3]);
     else if(pr[0]==='l')lamp(pr[1],pr[2]);
   }
-  if(B.buildings){ for(var gi=0;gi<B.buildings.length;gi++) hauntedBuilding(B.buildings[gi], idx===3); }
-  buildNav();
+  if(B.mall) buildMall(B);
+  else if(B.buildings){ for(var gi=0;gi<B.buildings.length;gi++) hauntedBuilding(B.buildings[gi], idx===3); }
   /* pre-filtered collider views for the hot per-frame tests: the
      line-of-sight tests only ever look at wall+sill boxes and the
      support tests only at stand boxes, so they scan these short
-     lists instead of every box on the board. Safe to build once per
-     board because boxColliders is only written while a board is
-     built (cleared above, filled by the builders, never touched
-     during play) — same boxes, same order, same results, a fraction
-     of the scanning. This is the indoor-lag battleground: outdoors
-     the horde mostly chases in a straight line, but the moment the
-     player steps inside, every zombie routes through the buildings
-     and these scans run thousands of times a second. */
+     lists instead of every box on the board. Built BEFORE buildNav
+     (Dec 13, mall board): buildNav's lineBlockedAt reads
+     wallColliders, so filtering after it linked the route graph
+     against the PREVIOUS board's walls. boxColliders is only written
+     while a board is built (cleared above, filled by the builders);
+     mall destructible furniture is the one exception — destroyProp
+     splices its boxes out of all three lists when it wrecks. */
   wallColliders.length=0; standColliders.length=0;
   for(var fc=0;fc<boxColliders.length;fc++){ var fb=boxColliders[fc]; if(fb.wall||fb.sill) wallColliders.push(fb); if(fb.stand) standColliders.push(fb); }
+  buildNav();
   pEntCache=null; /* route entries index this board's nav nodes — never carry them across a board change (declared with the route cache below; hoisted, and the first build runs before any route is computed) */
   placeBottles();
   if(typeof player!=='undefined'&&player&&player.pos){
@@ -4642,8 +4905,8 @@ function cycleWeapon(dir){
 
 /* ================= EXPLOSIONS & BARRELS ================= */
 var xbarrels=[], pendingBooms=[];
-function explodeAt(x,z,radius,maxDmg,playerMax){
-  var c=new THREE.Vector3(x,1,z);
+function explodeAt(x,z,radius,maxDmg,playerMax,by){
+  var c=new THREE.Vector3(x,(by||0)+1,z);
   var pw=Math.max(0.55,Math.min(1.25,maxDmg/300));
   /* --- the blast, layered so it reads as an EXPLOSION, not a puff:
      a white-hot core flash and a big orange glow, a fireball burst,
@@ -4704,7 +4967,9 @@ function explodeAt(x,z,radius,maxDmg,playerMax){
      tombstones shatter, dead trees and lamps come down, and the
      bottles standing on them shatter (see destroyProp) */
   for(var dp=dprops.length-1;dp>=0;dp--){ var dpe=dprops[dp];
-    if(!dpe.dead&&Math.hypot(dpe.x-x,dpe.z-z)<radius+0.4) destroyProp(dpe,x,z);
+    /* floorY gate (mall board): a ground-floor blast doesn't wreck
+       the floor above through the slab, and vice versa */
+    if(!dpe.dead&&Math.abs((dpe.floorY||0)-(by||0))<=2.2&&Math.hypot(dpe.x-x,dpe.z-z)<radius+0.4) destroyProp(dpe,x,z);
   }
   updateHUD();
 }
@@ -5513,12 +5778,17 @@ function fireHitscan(W,dir){
     var h=hits[0]; endPoint=h.point;
     var xb=h.object.userData.xbarrel;
     var bt=h.object.userData.bottle;
+    var dp=h.object.userData.dprop;
     if(bt&&!bt.dead){
       shatterBottle(bt,h.point);
     } else if(xb&&!xb.dead){
       burst(h.point,0xffb35e,6,2.4,1.8);
       var hmb=$('hitmarker'); hmb.classList.remove('pop'); void hmb.offsetWidth; hmb.classList.remove('kill'); hmb.classList.add('pop');
       damageBarrel(xb,60);
+    } else if(dp&&!dp.dead){
+      /* mall furniture / storefront glass: bullets break it */
+      var hmp=$('hitmarker'); hmp.classList.remove('pop'); void hmp.offsetWidth; hmp.classList.remove('kill'); hmp.classList.add('pop');
+      damageProp(dp,W.dmg,h.point);
     } else {
       var hn=(h.face&&h.face.normal)? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate();
       envImpact(h.point,hn,h.object.material);
@@ -6319,7 +6589,7 @@ function step(dt){
     if(!boom){ for(var wi2=0;wi2<boxColliders.length;wi2++){ var bb=boxColliders[wi2]; if(pp.x>bb.minX-0.1&&pp.x<bb.maxX+0.1&&pp.z>bb.minZ-0.1&&pp.z<bb.maxZ+0.1&&pp.y<bb.top&&pp.y>(bb.bottom||0)-0.15){ boom=true; break; } } }
     if(!boom){ for(var bi=0;bi<xbarrels.length;bi++){ if(Math.hypot(pp.x-xbarrels[bi].x,pp.z-xbarrels[bi].z)<0.95&&pp.y<1.6){ boom=true; break; } } }
     if(boom){ scene.remove(pr.mesh); projectiles.splice(pj,1);
-      if(pr.type==='rocket') explodeAt(pp.x,pp.z,6.5,320,50); else explodeAt(pp.x,pp.z,5,230,42);
+      if(pr.type==='rocket') explodeAt(pp.x,pp.z,6.5,320,50,pp.y); else explodeAt(pp.x,pp.z,5,230,42,pp.y);
     }
   }
 
