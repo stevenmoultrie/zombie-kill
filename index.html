@@ -6709,7 +6709,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=0.20, _boHipY=-0.18; /* hip gun raised a little (was -0.25): the barrel read too steep/diagonal, muzzle off to the side of the crosshair — Steven, Dec 13: "Not straight". Raising it flattens the bore toward the crosshair while keeping the low-right Black Ops hip stance */
+  var _boHipX=0.20, _boHipY=-0.10; /* hip gun raised more (was -0.18, before that -0.25): the barrel still read steep/diagonal and the muzzle sat below the crosshair instead of the barrel pointing straight at it — Steven's Dec 13 screenshots show the bore missing the crosshair to the side. Raising it flattens the bore toward the crosshair while keeping the low-right Black Ops hip stance */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
