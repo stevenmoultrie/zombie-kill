@@ -2861,8 +2861,8 @@ function buildMall(B){
     for(var i=0;i<NS;i++){ var xc=shopCx(i);
       navNodes.push({x:xc,z:zc,y:y0,kind:0,bid:0});
       if(isOpen(side,fl,i)){
-        supplySpots.push({x:xc+2.2,z:zc+(side==='N'?-2:2),y:y0,bid:qBid[side+fl]});
-        supplySpots.push({x:xc-2.2,z:zc+(side==='N'?2:-2),y:y0,bid:qBid[side+fl]});
+        supplySpots.push({x:xc+1.3,z:zc+(side==='N'?-2:2),y:y0,bid:qBid[side+fl]});
+        supplySpots.push({x:xc-1.3,z:zc+(side==='N'?2:-2),y:y0,bid:qBid[side+fl]});
         glowB.add(xc,y0+FH-0.16,zc,3.2,0.1,1.0);
         /* perf (Dec 13, Steven: "super laggy", still laggy after the
            first cut): NO real point lights in shops at all. Shops run
@@ -2987,6 +2987,197 @@ function buildMall(B){
     [34.4,-11.2,0],[34.4,8.4,Math.PI],[-34.4,-5.6,Math.PI],[-34.4,14,0]
   ];
   carSpots.forEach(function(s,i){ car(s[0],s[1],s[2],carCols[i%carCols.length]); });
+  /* ===== themed shop interiors (Steven, Dec 13: "decorate the
+     interiors" — clothes in the clothing store, furniture in the
+     furniture store, ice cream shop fitted out). Every piece is a
+     destructible prop: bullets chip it, explosions wreck it. One
+     merged mesh per colour family per piece keeps draw calls low.
+     Centre aisle and connecting-door lines stay clear so the
+     shop-to-shop run-through still flows. ===== */
+  var matCache={};
+  function lam(col){ if(!matCache[col]) matCache[col]=new THREE.MeshLambertMaterial({color:col}); return matCache[col]; }
+  function piece(x,z,y0,w,d,h,kind,buildFn){
+    var grp=new THREE.Group(); grp.position.set(x,y0,z); boardGroup.add(grp);
+    buildFn(grp);
+    var box={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,bottom:y0,top:y0+h,wall:true,stand:true};
+    boxColliders.push(box);
+    var dp=regProp(kind,x,z,y0+h/2,[grp],null,{x:x,z:z,top:y0+h,r:Math.min(w,d)*0.45},{boxes:[box],floorY:y0});
+    grp.traverse(function(m){ if(m.isMesh){ m.castShadow=false; m.userData.dprop=dp; hitMeshes.push(m); wallHitMeshes.push(m); } });
+    return grp;
+  }
+  function bx(grp,col,cx,cy,cz,sx,sy,sz){
+    var b=new BoxBatch(); b.add(cx,cy,cz,sx,sy,sz);
+    var m=b.mesh(lam(col)); grp.add(m); return m;
+  }
+  function bxMulti(grp,col,list){
+    var b=new BoxBatch();
+    list.forEach(function(q){ b.add(q[0],q[1],q[2],q[3],q[4],q[5]); });
+    var m=b.mesh(lam(col)); grp.add(m); return m;
+  }
+  var clothCols=[0x7a4a52,0x4a5a7a,0x8a7a4a,0x5a6e52,0x9a8a9a,0x6e3a3a,0x3a5a6e];
+  function rack(x,z,y0,alongZ,seed){
+    var w=alongZ?0.7:2.4, d=alongZ?2.4:0.7;
+    piece(x,z,y0,w,d,1.55,'cloth',function(grp){
+      var L=alongZ?[0,0.78,-1.1,0.06,1.55,0.06]:[-1.1,0.78,0,0.06,1.55,0.06];
+      var R=alongZ?[0,0.78,1.1,0.06,1.55,0.06]:[1.1,0.78,0,0.06,1.55,0.06];
+      var bar=alongZ?[0,1.52,0,0.05,0.05,2.3]:[0,1.52,0,2.3,0.05,0.05];
+      bxMulti(grp,0x8c949a,[L,R,bar]);
+      for(var i=0;i<6;i++){
+        var t=-0.95+i*0.38, col=clothCols[(seed+i)%clothCols.length];
+        if(alongZ) bx(grp,col,0,1.02,t,0.42,0.95,0.3);
+        else bx(grp,col,t,1.02,0,0.3,0.95,0.42);
+      }
+    });
+  }
+  function mannequin(x,z,y0,seed){
+    piece(x,z,y0,0.55,0.55,1.6,'cloth',function(grp){
+      bxMulti(grp,0x3a3d40,[[0,0.03,0,0.5,0.06,0.5],[0,0.5,0,0.07,0.95,0.07]]);
+      bx(grp,clothCols[seed%clothCols.length],0,1.22,0,0.44,0.72,0.3);
+      bx(grp,0xc8b8a8,0,1.68,0,0.2,0.22,0.2);
+    });
+  }
+  function shelfUnit(x,z,y0,alongZ,seed,goodsCol){
+    var w=alongZ?0.6:2.6, d=alongZ?2.6:0.6;
+    piece(x,z,y0,w,d,1.9,'wood',function(grp){
+      var frame=[], goods=[];
+      [0.15,0.75,1.35,1.88].forEach(function(sy){
+        frame.push(alongZ?[0,sy,0,0.6,0.07,2.6]:[0,sy,0,2.6,0.07,0.6]);
+      });
+      frame.push(alongZ?[0,0.95,-1.27,0.6,1.9,0.07]:[-1.27,0.95,0,0.07,1.9,0.6]);
+      frame.push(alongZ?[0,0.95,1.27,0.6,1.9,0.07]:[1.27,0.95,0,0.07,1.9,0.6]);
+      bxMulti(grp,0x5a4a38,frame);
+      for(var sh=0;sh<3;sh++) for(var i=0;i<5;i++){
+        var t=-1.0+i*0.5+((seed+sh+i)%3)*0.06, sy2=0.38+sh*0.6;
+        goods.push(alongZ?[0,sy2,t,0.42,0.4,0.36]:[t,sy2,0,0.36,0.4,0.42]);
+      }
+      bxMulti(grp,goodsCol,goods);
+    });
+  }
+  function counter(x,z,y0,w,col,topCol){
+    piece(x,z,y0,w,0.85,1.05,'wood',function(grp){
+      bx(grp,col,0,0.5,0,w,1.0,0.8);
+      bx(grp,topCol,0,1.04,0,w+0.15,0.09,0.95);
+    });
+  }
+  function sofa(x,z,y0,alongZ,col){
+    var w=alongZ?1.0:2.3, d=alongZ?2.3:1.0;
+    piece(x,z,y0,w,d,0.95,'cloth',function(grp){
+      var L=[];
+      if(alongZ){ L=[[0,0.32,0,1.0,0.5,2.3],[-0.38,0.72,0,0.28,0.85,2.3],[0,0.62,-1.02,1.0,0.62,0.26],[0,0.62,1.02,1.0,0.62,0.26]]; }
+      else { L=[[0,0.32,0,2.3,0.5,1.0],[0,0.72,-0.38,2.3,0.85,0.28],[-1.02,0.62,0,0.26,0.62,1.0],[1.02,0.62,0,0.26,0.62,1.0]]; }
+      bxMulti(grp,col,L);
+    });
+  }
+  function tableSet(x,z,y0,col){
+    piece(x,z,y0,1.5,1.5,0.78,'wood',function(grp){
+      bxMulti(grp,col,[[0,0.74,0,1.3,0.08,1.3],[0,0.37,0,0.14,0.74,0.14],
+        [0.95,0.45,0,0.45,0.08,0.45],[-0.95,0.45,0,0.45,0.08,0.45],
+        [0,0.45,0.95,0.45,0.08,0.45],[0,0.45,-0.95,0.45,0.08,0.45]]);
+    });
+  }
+  function bed(x,z,y0,alongZ,col){
+    var w=alongZ?1.6:2.2, d=alongZ?2.2:1.6;
+    piece(x,z,y0,w,d,0.75,'cloth',function(grp){
+      bx(grp,0x4a3826,0,0.22,0,w,0.34,d);
+      bx(grp,0xd8d2c4,0,0.5,0,w-0.12,0.24,d-0.12);
+      bx(grp,col,alongZ?0:0.35,0.58,alongZ?0.35:0,alongZ?w-0.16:w-0.85,0.12,alongZ?d-0.85:d-0.16);
+      bx(grp,0xf0ead8,alongZ?0:-0.78,0.64,alongZ?-0.78:0,alongZ?0.9:0.45,0.14,alongZ?0.45:0.9);
+    });
+  }
+  function displayCase(x,z,y0,w){
+    piece(x,z,y0,w,0.8,1.15,'glass',function(grp){
+      bx(grp,0x3a3d40,0,0.32,0,w,0.64,0.78);
+      var gm=new THREE.Mesh(new THREE.BoxGeometry(w-0.08,0.48,0.7),mallGlassMat);
+      gm.position.y=0.9; grp.add(gm);
+      bx(grp,0xc8a83a,0,0.72,0,w-0.5,0.1,0.4);
+    });
+  }
+  function arcadeCab(x,z,y0,faceIn,seed){
+    var cols=[0x6e2e4a,0x2e4a6e,0x2e6e4a,0x6e5a1e];
+    piece(x,z,y0,0.85,0.9,1.85,'metal',function(grp){
+      bx(grp,cols[seed%4],0,0.92,0,0.85,1.85,0.9);
+      var scr=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.55,0.06),
+        new THREE.MeshLambertMaterial({color:0x101820,emissive:[0x2a9ad8,0xd84a8a,0x4ad86e,0xd8b42a][seed%4],emissiveIntensity:1.6}));
+      scr.position.set(0,1.38,-faceIn*0.46); grp.add(scr);
+      bx(grp,0x1c1e20,0,0.92,-faceIn*0.48,0.7,0.1,0.12);
+    });
+  }
+  function freezer(x,z,y0,w){
+    piece(x,z,y0,w,0.95,1.0,'metal',function(grp){
+      bx(grp,0xd8dce0,0,0.48,0,w,0.96,0.92);
+      var gm=new THREE.Mesh(new THREE.BoxGeometry(w-0.15,0.08,0.75),mallGlassMat);
+      gm.position.y=1.0; grp.add(gm);
+      bx(grp,0xe8a8c8,-w/4,0.82,0,w/2-0.2,0.22,0.6);
+      bx(grp,0xa8d8e8,w/4,0.82,0,w/2-0.2,0.22,0.6);
+    });
+  }
+  /* theme layouts: v = metres in from the storefront (front 0, back
+     wall 14); rows at u=±2.7 keep the centre aisle + door lines clear */
+  var THEMES={
+    clothing:function(P){ rack(P(-2.7,4),P.z(-2.7,4),P.y0,true,1); rack(P(2.7,4),P.z(2.7,4),P.y0,true,3);
+      rack(P(-2.7,8.5),P.z(-2.7,8.5),P.y0,true,5); rack(P(2.7,8.5),P.z(2.7,8.5),P.y0,true,2);
+      mannequin(P(-1.7,2),P.z(-1.7,2),P.y0,0); mannequin(P(1.7,2),P.z(1.7,2),P.y0,4);
+      counter(P(0,12),P.z(0,12),P.y0,3.2,0x4a3a4a,0xd8d2c4); },
+    furniture:function(P){ sofa(P(-2.7,4),P.z(-2.7,4),P.y0,true,0x5a4a6e); sofa(P(2.7,4),P.z(2.7,4),P.y0,true,0x6e4a3a);
+      bed(P(-2.5,9),P.z(-2.5,9),P.y0,true,0x4a6e8a); bed(P(2.5,9),P.z(2.5,9),P.y0,true,0x8a4a5a);
+      tableSet(P(0,6.5),P.z(0,6.5),P.y0,0x6e5230); counter(P(0,12.2),P.z(0,12.2),P.y0,3.0,0x4a3826,0x8a6a42); },
+    icecream:function(P){ counter(P(0,10.5),P.z(0,10.5),P.y0,5.2,0xe8d8e0,0xf4f0f4);
+      freezer(P(-2.8,6),P.z(-2.8,6),P.y0,2.6); freezer(P(2.8,6),P.z(2.8,6),P.y0,2.6);
+      tableSet(P(-2.6,3),P.z(-2.6,3),P.y0,0xd8d2c4); tableSet(P(2.6,3),P.z(2.6,3),P.y0,0xd8d2c4);
+      shelfUnit(P(0,13),P.z(0,13),P.y0,false,2,0xe8a8c8); },
+    shoes:function(P){ shelfUnit(P(-2.7,4.5),P.z(-2.7,4.5),P.y0,true,1,0x8a5a3a); shelfUnit(P(2.7,4.5),P.z(2.7,4.5),P.y0,true,4,0x5a6e8a);
+      shelfUnit(P(-2.7,9),P.z(-2.7,9),P.y0,true,6,0x6e8a5a); shelfUnit(P(2.7,9),P.z(2.7,9),P.y0,true,3,0x8a3a4a);
+      tableSet(P(0,6.5),P.z(0,6.5),P.y0,0x4a4a52); counter(P(0,12.2),P.z(0,12.2),P.y0,3.0,0x3a3d40,0xd8d2c4); },
+    toys:function(P){ shelfUnit(P(-2.7,4.5),P.z(-2.7,4.5),P.y0,true,2,0xd86e4a); shelfUnit(P(2.7,4.5),P.z(2.7,4.5),P.y0,true,5,0x4a9ad8);
+      shelfUnit(P(-2.7,9),P.z(-2.7,9),P.y0,true,7,0xd8b42a); shelfUnit(P(2.7,9),P.z(2.7,9),P.y0,true,1,0x8a4ad8);
+      tableSet(P(0,6.5),P.z(0,6.5),P.y0,0xd84a6e); counter(P(0,12.2),P.z(0,12.2),P.y0,3.0,0x4a6ed8,0xf4f0f4); },
+    electronics:function(P){ shelfUnit(P(-2.7,4.5),P.z(-2.7,4.5),P.y0,true,3,0x2a343c); shelfUnit(P(2.7,4.5),P.z(2.7,4.5),P.y0,true,6,0x343c2a);
+      displayCase(P(-2.7,9),P.z(-2.7,9),P.y0,2.6); displayCase(P(2.7,9),P.z(2.7,9),P.y0,2.6);
+      counter(P(0,12.2),P.z(0,12.2),P.y0,3.4,0x24282c,0x4ad8e8); },
+    jewelry:function(P){ displayCase(P(-2.7,4),P.z(-2.7,4),P.y0,2.8); displayCase(P(2.7,4),P.z(2.7,4),P.y0,2.8);
+      displayCase(P(-2.7,8.5),P.z(-2.7,8.5),P.y0,2.8); displayCase(P(2.7,8.5),P.z(2.7,8.5),P.y0,2.8);
+      counter(P(0,12.2),P.z(0,12.2),P.y0,3.2,0x2a2432,0xc8a83a); },
+    books:function(P){ shelfUnit(P(-2.7,4),P.z(-2.7,4),P.y0,true,1,0x7a3a2e); shelfUnit(P(2.7,4),P.z(2.7,4),P.y0,true,4,0x2e4a6e);
+      shelfUnit(P(-2.7,8),P.z(-2.7,8),P.y0,true,6,0x4a6e3a); shelfUnit(P(2.7,8),P.z(2.7,8),P.y0,true,3,0x6e5a2e);
+      sofa(P(0,11),P.z(0,11),P.y0,false,0x5a3a2e); counter(P(0,13),P.z(0,13),P.y0,2.6,0x4a3826,0xd8c8a8); },
+    sports:function(P){ rack(P(-2.7,4),P.z(-2.7,4),P.y0,true,2); rack(P(2.7,4),P.z(2.7,4),P.y0,true,6);
+      shelfUnit(P(-2.7,9),P.z(-2.7,9),P.y0,true,4,0xd86e2a); shelfUnit(P(2.7,9),P.z(2.7,9),P.y0,true,1,0x2a8ad8);
+      mannequin(P(-1.7,2),P.z(-1.7,2),P.y0,3); mannequin(P(1.7,2),P.z(1.7,2),P.y0,5);
+      counter(P(0,12.2),P.z(0,12.2),P.y0,3.0,0x2a4a3a,0xf4f0f4); },
+    arcade:function(P){ for(var i=0;i<4;i++){ arcadeCab(P(-3.4,3.5+i*2.6),P.z(-3.4,3.5+i*2.6),P.y0,P.faceIn,i);
+        arcadeCab(P(3.4,3.5+i*2.6),P.z(3.4,3.5+i*2.6),P.y0,P.faceIn,i+2); }
+      counter(P(0,12.4),P.z(0,12.4),P.y0,3.0,0x2a1e3a,0xd84a8a); }
+  };
+  var themeMap={'N0_0':'clothing','N0_2':'furniture','N0_4':'icecream',
+    'S0_1':'shoes','S0_3':'toys','S0_5':'electronics',
+    'N1_1':'jewelry','N1_4':'books','S1_2':'sports','S1_5':'arcade'};
+  for(var tf=0;tf<2;tf++) ['N','S'].forEach(function(side){
+    var faceIn=(side==='N')?1:-1, frontZ=6*faceIn;
+    for(var ti=0;ti<NS;ti++){
+      var theme=themeMap[side+tf+'_'+ti];
+      var xc2=shopCx(ti);
+      if(theme){
+        var P=(function(xc3,fz,fi,y0){
+          var fn=function(u,v){ return xc3+u; };
+          fn.z=function(u,v){ return fz+fi*v; };
+          fn.y0=y0; fn.faceIn=fi;
+          return fn;
+        })(xc2,frontZ,faceIn,tf*FH);
+        THEMES[theme](P);
+      } else {
+        /* shuttered shops: dusty stockroom crates and a bare shelf,
+           so the run-through isn't empty rooms */
+        shelfUnit(xc2-2.7,frontZ+faceIn*7,tf*FH,true,ti+tf,0x6a6258);
+        piece(xc2+2.6,frontZ+faceIn*5,tf*FH,1.4,1.4,1.4,'wood',function(grp){
+          bx(grp,0x7a6248,0,0.45,0,1.3,0.9,1.3);
+          bx(grp,0x8a7252,0.15,1.15,0.1,0.95,0.55,0.95);
+        });
+        piece(xc2+2.6,frontZ+faceIn*10,tf*FH,1.4,1.4,0.95,'wood',function(grp){
+          bx(grp,0x6e5638,0,0.45,0,1.3,0.9,1.3);
+        });
+      }
+    }
+  });
   /* perf: the mall structure doesn't cast moon shadows — indoors
      they were invisible anyway, and the shadow pass was re-rendering
      the whole mall. Zombies and props still cast. */
