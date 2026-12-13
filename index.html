@@ -3041,7 +3041,10 @@ function updVM(dt){
     P.Charging_Handle.position.z=B.Charging_Handle.p.z-0.03*chp;
   }
   if(P.Rocket){
-    if(vmFx.rocketOut){ P.Rocket.position.z=B.Rocket.p.z+Math.min(ft*16,2.2); P.Rocket.visible=ft<=0.16; }
+    if(vmFx.rocketOut){
+      if(forceLand){ P.Rocket.visible=false; } /* LANDSCAPE ONLY (Dec 13, Steven: two missiles shooting at once, one to the crosshairs and one going straight). The tube rocket animating out of the launcher flies straight in viewmodel space while the world projectile traces to the crosshair — at centre they overlap and read as one, but in force-land the crosshair sits off-centre so the two split apart and both show. Hide the tube rocket immediately in force-land so only the world projectile tracing to the crosshair is seen. Fullscreen keeps the fly-out, untouched. Reload resets rocketOut and the else branch shows the fresh rocket again. */
+      else { P.Rocket.position.z=B.Rocket.p.z+Math.min(ft*16,2.2); P.Rocket.visible=ft<=0.16; }
+    }
     else { P.Rocket.visible=true; P.Rocket.position.z=B.Rocket.p.z; }
   }
   if(id==='grenade'){
