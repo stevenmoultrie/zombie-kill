@@ -6719,7 +6719,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=forceLand?0.35:0.20, _boHipY=forceLand?-0.31:-0.25; /* LANDSCAPE ONLY (Dec 13, Steven: "Nudge it over a little more again"). In force-land the hip gun nudges a little more to the right — 0.32 to 0.35 — height stays at -0.31. Fullscreen/upright stays at the original perfect 0.20, -0.25, untouched. Rotation order stays the default XYZ in both modes. */
+  var _boHipX=forceLand?0.38:0.20, _boHipY=forceLand?-0.31:-0.25; /* LANDSCAPE ONLY (Dec 13, Steven: "To the right a little more"). In force-land the hip gun moves a little more to the right — 0.35 to 0.38 — height stays at -0.31. Fullscreen/upright stays at the original perfect 0.20, -0.25, untouched. Rotation order stays the default XYZ in both modes. */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
