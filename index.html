@@ -4928,7 +4928,18 @@ var rocketMat=new THREE.MeshBasicMaterial({color:0xffa03c});
 var grenadeGeo=new THREE.SphereGeometry(.12,10,10);
 var grenadeMat=new THREE.MeshStandardMaterial({color:0x44512f,roughness:.5,emissive:0x1c2a08,emissiveIntensity:.8});
 function spawnProjectile(W){
-  var dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+  /* LANDSCAPE ONLY (Dec 13, Steven: grenades not following the crosshairs).
+     Projectiles used camera.getWorldDirection (camera forward = screen
+     centre), but in force-land the crosshair sits off the camera centre,
+     so grenades/rockets flew to the centre instead of where Steven aimed.
+     In force-land, fire along _v1 — the same direction shoot() locked for
+     the bullet (crosshairDir hip / aimDir ADS) before the kick — so
+     projectiles follow the crosshair/sights like bullets do. Fullscreen
+     keeps camera forward (crosshair is centred there, so it already
+     matches), untouched. */
+  var dir;
+  if(forceLand){ dir=_v1.clone(); }
+  else { dir=new THREE.Vector3(); camera.getWorldDirection(dir); }
   var start=camera.position.clone().add(dir.clone().multiplyScalar(.7)); start.y-=.08;
   var isR=(W.proj==='rocket');
   var mesh;
