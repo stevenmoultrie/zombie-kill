@@ -2794,7 +2794,6 @@ else setTimeout(buildFirstBoard,0);
    updVM() below. The combat knife lives in the blade group and swings
    on the same arc the machete used. */
 var gun=new THREE.Group();
-gun.rotation.order='YXZ'; /* the hip/ADS convergence below (atan2 yaw + pitch) is exact only for YXZ — the default XYZ order skewed the bore, so the barrel read diagonal and the muzzle sat off to the side of the crosshair instead of pointing straight at it (Steven, Dec 13: "Not straight") */
 gun.position.set(.10,-.17,-.55);
 camera.add(gun); scene.add(camera);
 var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.10,-.05,-1.0); camera.add(muzzleFlash);
@@ -5401,8 +5400,18 @@ function crosshairDir(out){
      whatever the layout does. */
   var ch=$('crosshair').getBoundingClientRect();
   var cv=renderer.domElement.getBoundingClientRect();
-  var nx=((ch.left+ch.width/2-cv.left)/cv.width)*2-1;
-  var ny=-((ch.top+ch.height/2-cv.top)/cv.height)*2+1;
+  var nx0=((ch.left+ch.width/2-cv.left)/cv.width)*2-1;
+  var ny0=-((ch.top+ch.height/2-cv.top)/cv.height)*2+1;
+  /* In force-land the stage (and the canvas) is rotated 90deg CW by CSS,
+     so the bounding-rect fractions map to the WRONG axes: a screen offset
+     down is a stage offset right, and a screen offset right is a stage
+     offset down (see stageDelta: {x:dy, y:-dx}). The old code fed the
+     page fractions straight into NDC, so in landscape the bullet went
+     90 degrees off the crosshair (Steven, Dec 13: "The bullet does not
+     go where the crosshair is"). Swap and negate both components in
+     force-land so the raycast lands on the crosshair; upright/fullscreen
+     is unrotated and keeps nx0/ny0 as-is. */
+  var nx=forceLand?-ny0:nx0, ny=forceLand?-nx0:ny0;
   camera.updateMatrixWorld(); /* the camera's rotation/position were just set this frame but the matrix only refreshes at render — refresh it now so unproject reads the current camera, not last frame's */
   out.set(nx,ny,0.5).unproject(camera).sub(camera.position).normalize();
   return out;
@@ -6709,7 +6718,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=forceLand?0.08:0.20, _boHipY=forceLand?-0.04:-0.25; /* STRICTLY SPLIT BY MODE (Dec 13, Steven: "Previously the full screen was perfect. The only thing we were missing is landscape mode. We were strictly working on the landscape mode.") — fullscreen/upright uses the ORIGINAL perfect values 0.20, -0.25, untouched; ONLY force-land uses the move-in 0.08, -0.04 that puts the muzzle on the crosshair. The global move-in (commit e6bd8fd) is fully reversed for fullscreen. */
+  var _boHipX=0.20, _boHipY=-0.25; /* LANDSCAPE = FULLSCREEN (Dec 13, Steven: "I want landscape mode to look just like full screen mode because that's perfect") — the same hip gun position in BOTH modes, the original perfect fullscreen values. No mode split: the mode-split move-in (0.08, -0.04) made landscape look centred/vertical and messed up, so it is fully gone. The gun is rendered identically in the canvas in both modes; the CSS rotation turns the whole picture, so landscape now looks exactly like fullscreen. */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
@@ -6717,7 +6726,6 @@ function step(dt){
   gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
   var _fl=(_wd&&_wd.flash)?_wd.flash:[0.01,0.02,-(((_wd?_wd.len:0.46)-(_wd?_wd.zRear:0.07))+0.05)];
   var _mx=gun.position.x+_fl[0]*_hipScale, _my=gun.position.y+_fl[1]*_hipScale, _md=Math.max(0.2,-(gun.position.z+_fl[2]*_hipScale));
-  gun.rotation.order=forceLand?'YXZ':'XYZ'; /* rotation order is also split by mode (Dec 13, Steven: fullscreen was perfect, only landscape was missing) — fullscreen keeps the ORIGINAL default XYZ order it always had; ONLY force-land uses YXZ, where the atan2 convergence is exact. (The YXZ set at gun creation is overridden here every frame.) */
   if(!game.reloading) gun.rotation.x=Math.atan2(-_my,_md)*(1-adsBlend); /* reload owns the pitch while it runs */
   gun.rotation.z=0.10*(1-adsBlend);
   gun.rotation.y=Math.atan2(_mx,_md)*(1-adsBlend);
