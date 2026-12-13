@@ -994,6 +994,7 @@ function destroyProp(d,bx,bz){
   }
   var oi=obstacles.indexOf(d.ob); if(oi>=0)obstacles.splice(oi,1);
   if(d.boxes){ for(var bx2=0;bx2<d.boxes.length;bx2++){ var bb=d.boxes[bx2];
+    bb.dead=true; /* the wall grid still references it — lineBlockedAt skips dead boxes */
     var ci=boxColliders.indexOf(bb); if(ci>=0)boxColliders.splice(ci,1);
     var wi2=wallColliders.indexOf(bb); if(wi2>=0)wallColliders.splice(wi2,1);
     var si2=standColliders.indexOf(bb); if(si2>=0)standColliders.splice(si2,1);
@@ -1106,7 +1107,7 @@ var mallWallMat=new THREE.MeshStandardMaterial({color:0x7e8a80,roughness:.92});
 mallWallMat.map=plasterTex; mallWallMat.bumpMap=plasterTex; mallWallMat.bumpScale=0.18;
 var mallFloorMat=new THREE.MeshStandardMaterial({color:0xa9a894,roughness:.55,metalness:.08});
 mallFloorMat.map=plasterTex; mallFloorMat.bumpMap=plasterTex; mallFloorMat.bumpScale=0.1;
-var mallGlassMat=new THREE.MeshStandardMaterial({color:0x9fc4c2,roughness:.12,metalness:.2,transparent:true,opacity:.38,depthWrite:false});
+var mallGlassMat=new THREE.MeshBasicMaterial({color:0x9fc4c2,transparent:true,opacity:.3,depthWrite:false}); /* basic, not standard: unlit tint, near-zero fragment cost (mall lag) */
 var shutterMat=new THREE.MeshStandardMaterial({color:0x767e84,roughness:.5,metalness:.6});
 var mallGlowMat=new THREE.MeshStandardMaterial({color:0x1c2422,emissive:0xcfe8dc,emissiveIntensity:2.2,roughness:.6});
 var leafMat=new THREE.MeshStandardMaterial({color:0x3d5a34,roughness:1});
@@ -1212,8 +1213,9 @@ BoxBatch.prototype.mesh=function(mat){
   var m=new THREE.Mesh(g,mat); m.castShadow=true; m.receiveShadow=true; return m;
 };
 function flushBatch(batch,mat){
-  if(!batch.n)return;
+  if(!batch.n)return null;
   var m=batch.mesh(mat); boardGroup.add(m); hitMeshes.push(m); wallHitMeshes.push(m);
+  return m;
 }
 /* one wall segment on one floor of a tower. mode: 0 = visual only
    (lintels), 1 = solid wall (blocks movement + zombie sight lines),
@@ -2741,7 +2743,7 @@ function buildMall(B){
     var stepMeshes=[];
     for(k=0;k<steps+2;k++){
       var sm=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.09,wid-0.15),metalMat);
-      sm.receiveShadow=true; boardGroup.add(sm); stepMeshes.push(sm);
+      boardGroup.add(sm); stepMeshes.push(sm);
     }
     escalatorSteps.push({meshes:stepMeshes,xBot:xBot,zC:zC,travel:travel,phase:Math.random()});
     escalators.push({x0:xBot-0.4,x1:xBot+steps*run+0.4,z0:zC-wid/2,z1:zC+wid/2,dir:travel,xBot:xBot,runLen:steps*run});
@@ -2785,11 +2787,12 @@ function buildMall(B){
         supplySpots.push({x:xc+2.2,z:zc+(side==='N'?-2:2),y:y0,bid:qBid[side+fl]});
         supplySpots.push({x:xc-2.2,z:zc+(side==='N'?2:-2),y:y0,bid:qBid[side+fl]});
         glowB.add(xc,y0+FH-0.16,zc,3.2,0.1,1.0);
-        /* perf (Dec 13, Steven: "super laggy"): real point lights only
-           in ground-floor open shops. Upper shops run on the emissive
-           ceiling panel, sign glow and the player's lantern — every
-           point light taxes every pixel on a phone GPU. */
-        if(fl===0) pt(xc,y0+2.45,zc,11,14);
+        /* perf (Dec 13, Steven: "super laggy", still laggy after the
+           first cut): NO real point lights in shops at all. Shops run
+           on the emissive ceiling panel, sign glow, concourse spill
+           and the player's lantern — every point light taxes every
+           pixel on a phone GPU, and the mall interior fills the
+           screen. Mall total is now 6 (2 concourse + 4 parking). */
       }
     }
   });
@@ -2828,9 +2831,15 @@ function buildMall(B){
   }
   planter(18,0); planter(-18,0);
   bench(9,0); bench(-9,0);
-  flushBatch(wallB,mallWallMat); flushBatch(floorB,mallFloorMat); flushBatch(woodB,woodDark);
-  flushBatch(metalB,metalMat); flushBatch(glowB,mallGlowMat); flushBatch(trimB,trimMat);
-  flushBatch(darkB,roofMat); flushBatch(stoneB,stoneMat); flushBatch(shutB,shutterMat);
+  /* perf: the mall structure doesn't cast moon shadows — indoors
+     they were invisible anyway, and the shadow pass was re-rendering
+     the whole mall. Zombies and props still cast. */
+  var mallMeshes=[
+    flushBatch(wallB,mallWallMat), flushBatch(floorB,mallFloorMat), flushBatch(woodB,woodDark),
+    flushBatch(metalB,metalMat), flushBatch(glowB,mallGlowMat), flushBatch(trimB,trimMat),
+    flushBatch(darkB,roofMat), flushBatch(stoneB,stoneMat), flushBatch(shutB,shutterMat)
+  ];
+  mallMeshes.forEach(function(m){ if(m)m.castShadow=false; });
 }
 function buildBoard(idx){
   var B=BOARDS[idx];
@@ -2887,6 +2896,7 @@ function buildBoard(idx){
      splices its boxes out of all three lists when it wrecks. */
   wallColliders.length=0; standColliders.length=0;
   for(var fc=0;fc<boxColliders.length;fc++){ var fb=boxColliders[fc]; if(fb.wall||fb.sill) wallColliders.push(fb); if(fb.stand) standColliders.push(fb); }
+  buildWallGrid();
   buildNav();
   pEntCache=null; /* route entries index this board's nav nodes — never carry them across a board change (declared with the route cache below; hoisted, and the first build runs before any route is computed) */
   placeBottles();
@@ -6028,11 +6038,44 @@ function segHitsBoxMg(x1,z1,x2,z2,b,mg){
   else { t1=(minZ-z1)/dz; t2=(maxZ-z1)/dz; if(t1>t2){tt=t1;t1=t2;t2=tt;} tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2); if(tmin>tmax) return false; }
   return true;
 }
-function lineBlockedAt(x1,z1,x2,z2,y,mg){
+/* spatial grid over wallColliders (Dec 13, mall lag): lineBlockedAt
+   is called by every routing zombie several times a frame, and
+   scanning every wall box on the board each call was eating the
+   frame once the whole horde was indoors. Boxes register in every
+   4 m cell their AABB (fattened 0.75, covering every margin callers
+   use) overlaps; a query walks the segment sampling cells and tests
+   only the boxes registered there — the same boxes that could
+   possibly block it, same answers. Rebuilt per board in buildBoard
+   after the collider filter, before buildNav. A wrecked mall prop
+   marks its boxes dead (destroyProp) so the grid never blocks on a
+   ghost. */
+var wallGrid={}, wallGridStamp=0;
+function buildWallGrid(){
+  wallGrid={}; wallGridStamp=0;
   for(var i=0;i<wallColliders.length;i++){ var b=wallColliders[i];
-    if((b.bottom||0)>=y+1.7||b.top<=y) continue;
-    if(mg){ if(segHitsBoxMg(x1,z1,x2,z2,b,mg)) return true; }
-    else if(segHitsBox(x1,z1,x2,z2,b)) return true;
+    var cx0=Math.floor((b.minX-0.75)/4), cx1=Math.floor((b.maxX+0.75)/4);
+    var cz0=Math.floor((b.minZ-0.75)/4), cz1=Math.floor((b.maxZ+0.75)/4);
+    for(var cx=cx0;cx<=cx1;cx++) for(var cz=cz0;cz<=cz1;cz++){
+      var key=cx+','+cz;
+      (wallGrid[key]||(wallGrid[key]=[])).push(b);
+    }
+  }
+}
+function lineBlockedAt(x1,z1,x2,z2,y,mg){
+  var stamp=++wallGridStamp;
+  var dx=x2-x1, dz=z2-z1;
+  var dist=Math.hypot(dx,dz), steps=Math.max(1,Math.ceil(dist/1.5));
+  for(var s=0;s<=steps;s++){
+    var px=x1+dx*s/steps, pz=z1+dz*s/steps;
+    var cell=wallGrid[Math.floor(px/4)+','+Math.floor(pz/4)];
+    if(!cell) continue;
+    for(var i=0;i<cell.length;i++){ var b=cell[i];
+      if(b._gs===stamp) continue; b._gs=stamp;
+      if(b.dead) continue;
+      if((b.bottom||0)>=y+1.7||b.top<=y) continue;
+      if(mg){ if(segHitsBoxMg(x1,z1,x2,z2,b,mg)) return true; }
+      else if(segHitsBox(x1,z1,x2,z2,b)) return true;
+    }
   }
   return false;
 }
