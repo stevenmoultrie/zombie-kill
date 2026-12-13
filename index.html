@@ -2660,9 +2660,10 @@ function buildMall(B){
   /* roof with skylight over the atrium */
   slabWithHole(darkB,-MW,MW,-MD,MD, -MW,MW,-AW,AW, 2*FH);
   /* atrium railings, with gaps where the escalator bridge (below)
-     joins each balcony */
+     and the two end bridges join each balcony — the upper floor is
+     a complete ring you can run 360 (Steven, Dec 13) */
   [-AW,AW].forEach(function(rz){
-    [[-MW,0.6],[4.6,MW]].forEach(function(seg){
+    [[-24,0.6],[4.6,24]].forEach(function(seg){
       var scx=(seg[0]+seg[1])/2, slen=seg[1]-seg[0];
       metalB.add(scx,FH+1.02,rz,slen,0.06,0.06);
       metalB.add(scx,FH+0.55,rz,slen,0.04,0.04);
@@ -2768,6 +2769,19 @@ function buildMall(B){
   }
   escalator(-1.75,1);  /* up lane */
   escalator(1.75,-1);  /* down lane */
+  /* end bridges: slabs across the atrium at both ends joining the
+     north and south balconies, so the upper floor runs a complete
+     360 ring — up one staircase, around the top, down the other,
+     around the concourse, no dead ends (Steven, Dec 13) */
+  [1,-1].forEach(function(s){
+    var bx0=s>0?24:-28, bx1=s>0?28:-24, railX=s>0?24:-24;
+    slabBox(floorB,bx0,bx1,-AW,AW,FH);
+    metalB.add(railX,FH+1.02,0,0.06,0.06,6);
+    metalB.add(railX,FH+0.55,0,0.04,0.04,6);
+    for(var erp=-2;erp<=2;erp+=2) metalB.add(railX,FH+0.51,erp,0.05,1.02,0.05);
+    boxColliders.push({minX:railX-0.05,maxX:railX+0.05,minZ:-AW,maxZ:AW,bottom:FH,top:FH+1.05,wall:true});
+    navNodes.push({x:(bx0+bx1)/2,z:0,y:FH,kind:0,bid:0});
+  });
   /* concourse + balcony route nodes, shop-centre nodes (open AND
      shuttered — the horde runs shop to shop too), supply spots in
      the open shops grouped into four quadrant bids */
