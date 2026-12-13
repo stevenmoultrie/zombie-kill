@@ -2613,16 +2613,28 @@ function buildMall(B){
     var d=regProp('glass',x,z,y,[pane],null,null,{boxes:[box],floorY:floorY});
     pane.userData.dprop=d; hitMeshes.push(pane); wallHitMeshes.push(pane);
   }
-  /* exterior shell: blank north/south backs, east/west entrances
-     with a glazed atrium end-window above each */
-  towerWall(wallB,0,MD,56,true,0,[]);   towerWall(wallB,0,MD,56,true,FH,[]);
-  towerWall(wallB,0,-MD,56,true,0,[]);  towerWall(wallB,0,-MD,56,true,FH,[]);
-  towerWall(wallB,MW,0,40,false,0,[{at:0,w:9,type:'door'}]);
-  towerWall(wallB,-MW,0,40,false,0,[{at:0,w:9,type:'door'}]);
-  towerWall(wallB,MW,0,40,false,FH,[{at:0,w:11,type:'window'}]);
-  towerWall(wallB,-MW,0,40,false,FH,[{at:0,w:11,type:'window'}]);
+  /* exterior shell: shop back walls carry a breakable window per
+     shop (Steven, Dec 13: jump out of the shops to the outside) —
+     shoot the glass, hop the sill, drop to the parking lot. Corner
+     shops get an end-wall window too. East/west entrances with a
+     glazed atrium end-window above each. */
+  var backGaps=[]; for(var bgi=0;bgi<NS;bgi++) backGaps.push({at:shopCx(bgi),w:2.6,type:'window'});
+  towerWall(wallB,0,MD,56,true,0,backGaps);   towerWall(wallB,0,MD,56,true,FH,backGaps);
+  towerWall(wallB,0,-MD,56,true,0,backGaps);  towerWall(wallB,0,-MD,56,true,FH,backGaps);
+  for(var bf=0;bf<2;bf++) for(var bgi2=0;bgi2<NS;bgi2++){
+    glassPane(shopCx(bgi2),bf*FH+1.475,MD,2.6,true,bf*FH);
+    glassPane(shopCx(bgi2),bf*FH+1.475,-MD,2.6,true,bf*FH);
+  }
+  towerWall(wallB,MW,0,40,false,0,[{at:0,w:9,type:'door'},{at:13,w:2.6,type:'window'},{at:-13,w:2.6,type:'window'}]);
+  towerWall(wallB,-MW,0,40,false,0,[{at:0,w:9,type:'door'},{at:13,w:2.6,type:'window'},{at:-13,w:2.6,type:'window'}]);
+  towerWall(wallB,MW,0,40,false,FH,[{at:0,w:11,type:'window'},{at:13,w:2.6,type:'window'},{at:-13,w:2.6,type:'window'}]);
+  towerWall(wallB,-MW,0,40,false,FH,[{at:0,w:11,type:'window'},{at:13,w:2.6,type:'window'},{at:-13,w:2.6,type:'window'}]);
   glassPane(MW,FH+1.475,0,11,false,FH);
   glassPane(-MW,FH+1.475,0,11,false,FH);
+  for(var ef=0;ef<2;ef++){ [13,-13].forEach(function(ez){
+    glassPane(MW,ef*FH+1.475,ez,2.6,false,ef*FH);
+    glassPane(-MW,ef*FH+1.475,ez,2.6,false,ef*FH);
+  }); }
   /* shop fronts: open = wide door + two glass display windows + lit
      sign; closed = solid wall, galvanised shutter, dead sign */
   function shopFront(side,floor){
