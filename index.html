@@ -296,7 +296,7 @@
         <button class="boardBtn" data-board="1"><span class="bn">Ghost Town</span><span class="bd">Dusty streets, a saloon &amp; a three-story hotel to fight through</span></button>
         <button class="boardBtn" data-board="2"><span class="bn">Drowned Swamp</span><span class="bd">Thick fog — stilt houses rise out of the mist</span></button>
         <button class="boardBtn" data-board="3"><span class="bn">The Haunted Asylum</span><span class="bd">Six-story buildings — stairs, windows &amp; fire escapes</span></button>
-        <button class="boardBtn" data-board="4"><span class="bn">The Abandoned Mall</span><span class="bd">Two floors, two dozen shops — some open, some shuttered, all connected</span></button>
+        <button class="boardBtn" data-board="4"><span class="bn">The Abandoned Mall</span><span class="bd">Two floors, two dozen shops, escalators — some open, some shuttered</span></button>
       </div>
       <div class="bpNote">From your pick, the board cycles to the next one every 3 waves — and it only ever changes in the break between waves, never mid-wave.</div>
     </div>
@@ -1106,7 +1106,7 @@ var mallWallMat=new THREE.MeshStandardMaterial({color:0x7e8a80,roughness:.92});
 mallWallMat.map=plasterTex; mallWallMat.bumpMap=plasterTex; mallWallMat.bumpScale=0.18;
 var mallFloorMat=new THREE.MeshStandardMaterial({color:0xa9a894,roughness:.55,metalness:.08});
 mallFloorMat.map=plasterTex; mallFloorMat.bumpMap=plasterTex; mallFloorMat.bumpScale=0.1;
-var mallGlassMat=new THREE.MeshStandardMaterial({color:0x9fc4c2,roughness:.12,metalness:.2,transparent:true,opacity:.38});
+var mallGlassMat=new THREE.MeshStandardMaterial({color:0x9fc4c2,roughness:.12,metalness:.2,transparent:true,opacity:.38,depthWrite:false});
 var shutterMat=new THREE.MeshStandardMaterial({color:0x767e84,roughness:.5,metalness:.6});
 var mallGlowMat=new THREE.MeshStandardMaterial({color:0x1c2422,emissive:0xcfe8dc,emissiveIntensity:2.2,roughness:.6});
 var leafMat=new THREE.MeshStandardMaterial({color:0x3d5a34,roughness:1});
@@ -1172,6 +1172,11 @@ var netMat=(function(){
    point light, {mat, phase} drives a fixture panel's emissive.
    Cleared by buildBoard() alongside boxColliders. */
 var flickerFx=[];
+/* mall escalators (board 4): escalators[] = carry zones the player
+   update reads {x0,x1,z0,z1,dir,xBot,runLen}; escalatorSteps[] =
+   animated step meshes {meshes,xBot,zC,travel,phase}. Both cleared
+   by buildBoard() alongside flickerFx. */
+var escalators=[], escalatorSteps=[];
 var FH=3.05, FLOORS=6; /* floor height / story count for the towers */
 /* axis-aligned box batcher: many boxes in, one merged mesh out */
 function BoxBatch(){ this.pos=[]; this.nor=[]; this.uv=[]; this.idx=[]; this.n=0; }
@@ -2485,7 +2490,7 @@ var BOARDS=[
    amb:[0x5e7a78,1.5], moon:[0xcfe8e2,1.9], hemiSky:0x4a6663, hemiGnd:0x10151a, hemiInt:1.1, lamp:0xbfe8d8, wx:{rain:0,bolt:0,fogX:0.008,sun:0,snow:0},
    start:[33,0], xbarrels:[[24,0],[-24,0],[31,8],[31,-8],[-31,8],[-31,-8],[0,27],[0,-27]],
    pickups:{ar:[-23,13],smg:[14,-13],revolver:[-5,13],shotgun:[23,-13],grenade:[5,13],sniper:[-14,-13],rocket:[23,13],blaster:[-23,-13]},
-   props:[['l',33,14],['l',33,-14],['l',-33,14],['l',-33,-14],['l',0,30],['l',0,-30],
+   props:[['l',33,14],['l',33,-14],['l',-33,14],['l',-33,-14],
      ['c',31,4,1.6,.4],['c',-31,-4,1.6,.9],['c',12,27,1.5,.2],['c',-12,-27,1.5,.7],['c',24,-26,1.4,.3],['c',-24,26,1.4,1.1],
      ['b',30,-3],['b',-30,3],['b',6,28],['b',-6,-28]] }
 ];
@@ -2652,41 +2657,57 @@ function buildMall(B){
   slabWithHole(floorB,-MW,MW,-MD,-AW, -15.6,-10,-CW,-AW, FH);
   /* roof with skylight over the atrium */
   slabWithHole(darkB,-MW,MW,-MD,MD, -MW,MW,-AW,AW, 2*FH);
-  /* atrium railings */
+  /* atrium railings, with gaps where the escalator bridge (below)
+     joins each balcony */
   [-AW,AW].forEach(function(rz){
-    metalB.add(0,FH+1.02,rz,56,0.06,0.06);
-    metalB.add(0,FH+0.55,rz,56,0.04,0.04);
-    for(var rp=-26;rp<=26;rp+=4) metalB.add(rp,FH+0.51,rz,0.05,1.02,0.05);
-    boxColliders.push({minX:-MW,maxX:MW,minZ:rz-0.05,maxZ:rz+0.05,bottom:FH,top:FH+1.05,wall:true});
+    [[-MW,0.6],[4.6,MW]].forEach(function(seg){
+      var scx=(seg[0]+seg[1])/2, slen=seg[1]-seg[0];
+      metalB.add(scx,FH+1.02,rz,slen,0.06,0.06);
+      metalB.add(scx,FH+0.55,rz,slen,0.04,0.04);
+      for(var rp=seg[0]+1;rp<seg[1];rp+=4) metalB.add(rp,FH+0.51,rz,0.05,1.02,0.05);
+      boxColliders.push({minX:seg[0],maxX:seg[1],minZ:rz-0.05,maxZ:rz+0.05,bottom:FH,top:FH+1.05,wall:true});
+    });
   });
-  /* staircases: NE flight rises eastward, SW rises westward, both
-     landing on their balcony walkway. Nav kind1/kind2 pair per
-     flight (own bid) with kind0 nodes at foot and landing inside
-     the 1.35 m link radius buildNav allows stair points. */
+  /* staircases (redesigned Dec 13 at Steven's word — the first
+     wooden flight was wrong for a mall): wide tile treads with metal
+     risers and nosings, steel stringers, glass balustrade panels,
+     dark handrails, closed sloped underside. NE flight rises
+     eastward, SW rises westward, both landing on their balcony
+     walkway. Nav kind1/kind2 pair per flight (own bid) with kind0
+     nodes at foot and landing inside the 1.35 m link radius
+     buildNav allows stair points. */
   function mallStair(xBot,zC,dir){
-    var steps=14, run=0.4, rise=FH/steps, wid=2.6, k;
+    var steps=14, run=0.4, rise=FH/steps, wid=3.0, k;
     for(k=0;k<steps;k++){
       var tx=xBot+dir*(k+0.5)*run, top=(k+1)*rise;
-      woodB.add(tx,top-0.15,zC,run,0.3,wid);
-      trimB.add(tx-dir*(run/2-0.035),top-0.025,zC,0.07,0.05,wid);
+      floorB.add(tx,top-0.06,zC,run,0.12,wid);                       /* tile tread */
+      metalB.add(tx-dir*(run/2-0.03),top-rise/2,zC,0.06,rise,wid);  /* metal riser */
+      metalB.add(tx-dir*(run/2-0.035),top-0.02,zC,0.07,0.04,wid);   /* nosing strip */
       boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:top-0.3,top:top,stand:true,stair:true});
-      /* solid stepped underside: nobody walks under the low treads
-         and clips the camera through them; the fill tops sit below
-         tread level so climbers never collide with them */
-      if(top>0.4){
-        woodB.add(tx,(top-0.3)/2,zC,run,top-0.3,wid);
-        boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:0,top:top-0.3,wall:true});
-      }
+      /* invisible stepped fill: nobody walks under the low treads and
+         clips the camera through them; fill tops sit below tread
+         level so climbers never collide with them */
+      if(top>0.4) boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:0,top:top-0.3,wall:true});
     }
     var len=Math.sqrt(Math.pow(steps*run,2)+FH*FH), ang=Math.atan2(FH,steps*run), midX=xBot+dir*steps*run/2;
+    /* closed sloped underside */
+    var under=new THREE.Mesh(new THREE.BoxGeometry(len,0.1,wid-0.1),shutterMat);
+    under.position.set(midX,FH/2-0.32,zC); under.rotation.z=dir*ang; boardGroup.add(under);
     [-1,1].forEach(function(s){
-      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.07,0.07),metalMat);
-      rail.position.set(midX,FH/2+0.95,zC+s*(wid/2-0.08));
-      rail.rotation.z=dir*ang; boardGroup.add(rail);
-      [1,6,11].forEach(function(kk){
-        metalB.add(xBot+dir*(kk+0.5)*run,(kk+1)*rise+0.45,zC+s*(wid/2-0.08),0.05,0.9,0.05);
-      });
+      var ez=zC+s*(wid/2-0.04);
+      var stringer=new THREE.Mesh(new THREE.BoxGeometry(len,0.5,0.08),shutterMat);
+      stringer.position.set(midX,FH/2+0.05,ez); stringer.rotation.z=dir*ang; boardGroup.add(stringer);
+      var glass=new THREE.Mesh(new THREE.BoxGeometry(len,0.62,0.04),mallGlassMat);
+      glass.position.set(midX,FH/2+0.62,ez); glass.rotation.z=dir*ang; boardGroup.add(glass);
+      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.08,0.14),woodDark);
+      rail.position.set(midX,FH/2+0.98,ez); rail.rotation.z=dir*ang; boardGroup.add(rail);
+      boxColliders.push({minX:Math.min(xBot,xBot+dir*steps*run)-0.1,maxX:Math.max(xBot,xBot+dir*steps*run)+0.1,
+        minZ:ez-0.07,maxZ:ez+0.07,bottom:0,top:FH+1.0,wall:true});
     });
+    /* glowing entry sign over the foot of the flight */
+    glowB.add(xBot-dir*0.25,2.55,zC,0.08,0.4,2.2);
+    metalB.add(xBot-dir*0.25,1.35,zC-1.05,0.07,2.7,0.07);
+    metalB.add(xBot-dir*0.25,1.35,zC+1.05,0.07,2.7,0.07);
     var bid=++curNavBid;
     navNodes.push({x:xBot-dir*0.8,z:zC,y:0,kind:1,bid:bid});
     navNodes.push({x:xBot+dir*(steps*run+0.8),z:zC,y:FH,kind:2,bid:bid});
@@ -2695,12 +2716,64 @@ function buildMall(B){
   }
   mallStair(10,4.5,1);
   mallStair(-10,-4.5,-1);
+  /* escalators (Dec 13, Steven: "I want escalators in there"): a
+     parallel pair in the atrium centre, both slopes rising west to
+     east — south lane travels up, north lane travels down. Steps
+     animate along the slope and carry a standing player; feet ride
+     static tread colliders like the stairs, and zombies route up
+     either lane on the nav graph. The pair lands on a bridge slab
+     joining the two balconies. */
+  slabBox(floorB,0.6,4.6,-AW,AW,FH); /* escalator bridge */
+  metalB.add(4.6,FH+1.02,0,0.06,0.06,6);
+  metalB.add(4.6,FH+0.55,0,0.04,0.04,6);
+  for(var brp=-2;brp<=2;brp+=2) metalB.add(4.6,FH+0.51,brp,0.05,1.02,0.05);
+  boxColliders.push({minX:4.55,maxX:4.65,minZ:-AW,maxZ:AW,bottom:FH,top:FH+1.05,wall:true});
+  metalB.add(0.6,FH+1.02,0,0.06,0.06,1.1); /* guard between the lanes at the bridge edge */
+  boxColliders.push({minX:0.55,maxX:0.65,minZ:-0.55,maxZ:0.55,bottom:FH,top:FH+1.05,wall:true});
+  navNodes.push({x:2.6,z:0,y:FH,kind:0,bid:0});
+  function escalator(zC,travel){
+    var xBot=-5, steps=14, run=0.4, rise=FH/steps, wid=2.4, k;
+    for(k=0;k<steps;k++){
+      var tx=xBot+(k+0.5)*run, top=(k+1)*rise;
+      boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:top-0.3,top:top,stand:true,stair:true});
+      if(top>0.4) boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:0,top:top-0.3,wall:true});
+    }
+    var stepMeshes=[];
+    for(k=0;k<steps+2;k++){
+      var sm=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.09,wid-0.15),metalMat);
+      sm.receiveShadow=true; boardGroup.add(sm); stepMeshes.push(sm);
+    }
+    escalatorSteps.push({meshes:stepMeshes,xBot:xBot,zC:zC,travel:travel,phase:Math.random()});
+    escalators.push({x0:xBot-0.4,x1:xBot+steps*run+0.4,z0:zC-wid/2,z1:zC+wid/2,dir:travel,xBot:xBot,runLen:steps*run});
+    var len=Math.sqrt(Math.pow(steps*run,2)+FH*FH), ang=Math.atan2(FH,steps*run), midX=xBot+steps*run/2;
+    var under=new THREE.Mesh(new THREE.BoxGeometry(len,0.1,wid-0.1),shutterMat);
+    under.position.set(midX,FH/2-0.32,zC); under.rotation.z=ang; boardGroup.add(under);
+    [-1,1].forEach(function(s){
+      var ez=zC+s*(wid/2+0.05);
+      var panel=new THREE.Mesh(new THREE.BoxGeometry(len,0.85,0.09),shutterMat);
+      panel.position.set(midX,FH/2+0.42,ez); panel.rotation.z=ang; boardGroup.add(panel);
+      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.09,0.16),woodDark);
+      rail.position.set(midX,FH/2+0.92,ez); rail.rotation.z=ang; boardGroup.add(rail);
+      boxColliders.push({minX:xBot-0.2,maxX:xBot+steps*run+0.2,minZ:ez-0.09,maxZ:ez+0.09,bottom:0,top:FH+0.9,wall:true});
+    });
+    metalB.add(xBot-0.55,0.03,zC,1.1,0.06,wid+0.3);                 /* ground comb plate */
+    metalB.add(xBot+steps*run+0.55,FH+0.03,zC,1.1,0.06,wid+0.3);    /* bridge comb plate */
+    var bid=++curNavBid;
+    navNodes.push({x:xBot-0.9,z:zC,y:0,kind:1,bid:bid});
+    navNodes.push({x:xBot+steps*run+0.9,z:zC,y:FH,kind:2,bid:bid});
+    navNodes.push({x:xBot-1.7,z:zC,y:0,kind:0,bid:bid});
+    navNodes.push({x:xBot+steps*run+1.7,z:zC,y:FH,kind:0,bid:bid});
+  }
+  escalator(-1.75,1);  /* up lane */
+  escalator(1.75,-1);  /* down lane */
   /* concourse + balcony route nodes, shop-centre nodes (open AND
      shuttered — the horde runs shop to shop too), supply spots in
      the open shops grouped into four quadrant bids */
   var qBid={}; ['N0','S0','N1','S1'].forEach(function(q){ qBid[q]=++curNavBid; });
-  [-24,-16,-8,0,8,16,24].forEach(function(nx){
+  [-24,-16,-8,8,16,24].forEach(function(nx){
     navNodes.push({x:nx,z:0,y:0,kind:0,bid:0});
+  });
+  [-24,-16,-8,0,8,16,24].forEach(function(nx){
     navNodes.push({x:nx,z:4.5,y:FH,kind:0,bid:0});
     navNodes.push({x:nx,z:-4.5,y:FH,kind:0,bid:0});
   });
@@ -2712,7 +2785,11 @@ function buildMall(B){
         supplySpots.push({x:xc+2.2,z:zc+(side==='N'?-2:2),y:y0,bid:qBid[side+fl]});
         supplySpots.push({x:xc-2.2,z:zc+(side==='N'?2:-2),y:y0,bid:qBid[side+fl]});
         glowB.add(xc,y0+FH-0.16,zc,3.2,0.1,1.0);
-        pt(xc,y0+2.45,zc,11,14);
+        /* perf (Dec 13, Steven: "super laggy"): real point lights only
+           in ground-floor open shops. Upper shops run on the emissive
+           ceiling panel, sign glow and the player's lantern — every
+           point light taxes every pixel on a phone GPU. */
+        if(fl===0) pt(xc,y0+2.45,zc,11,14);
       }
     }
   });
@@ -2725,7 +2802,7 @@ function buildMall(B){
     glowB.add(bx,2*FH-0.18,4.5,2.6,0.1,0.7);
     glowB.add(bx,2*FH-0.18,-4.5,2.6,0.1,0.7);
   }
-  [-21,-7,7,21].forEach(function(lx){ pt(lx,4.7,0,17,21); });
+  [-14,14].forEach(function(lx){ pt(lx,4.7,0,19,24); }); /* 2 concourse lights, not 4 — perf, see shop lights above */
   /* destructible concourse furniture: planters and benches bullets
      and blasts wreck like the outdoor props */
   function planter(x,z){
@@ -2750,7 +2827,7 @@ function buildMall(B){
     grp.traverse(function(m){ if(m.isMesh){ m.userData.dprop=d; hitMeshes.push(m); wallHitMeshes.push(m); } });
   }
   planter(18,0); planter(-18,0);
-  bench(9,0); bench(-9,0); bench(0,2.2); bench(0,-2.2);
+  bench(9,0); bench(-9,0);
   flushBatch(wallB,mallWallMat); flushBatch(floorB,mallFloorMat); flushBatch(woodB,woodDark);
   flushBatch(metalB,metalMat); flushBatch(glowB,mallGlowMat); flushBatch(trimB,trimMat);
   flushBatch(darkB,roofMat); flushBatch(stoneB,stoneMat); flushBatch(shutB,shutterMat);
@@ -2771,7 +2848,7 @@ function buildBoard(idx){
   moon.color.setHex(B.moon[0]); moon.intensity=B.moon[1];
   hemi.color.setHex(B.hemiSky); hemi.groundColor.setHex(B.hemiGnd); hemi.intensity=B.hemiInt;
   obstacles.length=0; surfaces.length=0; dprops.length=0;
-  boxColliders.length=0; doorPoints.length=0; navNodes.length=0; navEdges=[]; buildingZones.length=0; flickerFx.length=0; supplySpots.length=0; clearSupplyPickups();
+  boxColliders.length=0; doorPoints.length=0; navNodes.length=0; navEdges=[]; buildingZones.length=0; flickerFx.length=0; escalators.length=0; escalatorSteps.length=0; supplySpots.length=0; clearSupplyPickups();
   for(var wi=0;wi<wallHitMeshes.length;wi++){ var wh=hitMeshes.indexOf(wallHitMeshes[wi]); if(wh>=0)hitMeshes.splice(wh,1); }
   wallHitMeshes.length=0;
   bottles.length=0; clearBulletHoles();
@@ -6449,6 +6526,19 @@ function step(dt){
   var ml=Math.hypot(mx,mz); if(ml>1){mx/=ml;mz/=ml;}
   player.pos.x+=mx*speed*dt; player.pos.z+=mz*speed*dt;
   collide(player.pos,0.6,player.y,true);
+  /* mall escalators carry a standing player along the lane; walking
+     against the travel direction still wins (carry is under 1 m/s).
+     Feet follow the static tread colliders via the grounded support
+     test below, so the ride up/down is smooth. */
+  if(player.grounded&&escalators.length){
+    for(var esc=0;esc<escalators.length;esc++){ var ez=escalators[esc];
+      if(player.pos.x>ez.x0&&player.pos.x<ez.x1&&player.pos.z>ez.z0&&player.pos.z<ez.z1){
+        var slopeY=Math.max(0,Math.min(FH,FH*(player.pos.x-ez.xBot)/ez.runLen));
+        if(Math.abs(player.y-slopeY)<0.7){ player.pos.x+=ez.dir*0.95*dt; collide(player.pos,0.6,player.y,true); }
+        break;
+      }
+    }
+  }
   var wasGrounded=player.grounded;
   /* vertical physics: gravity, jumping, standing on crates & barrels.
      While grounded, surfaces up to 0.55 above your feet count as ground
@@ -7088,6 +7178,17 @@ function animate(){
       for(var fi3=0;fi3<flickerFx.length;fi3++){ var fxo=flickerFx[fi3], fv=flickVal(ft,fxo.phase);
         if(fxo.light) fxo.light.intensity=fxo.base*fv;
         if(fxo.mat) fxo.mat.emissiveIntensity=2.4*fv;
+      }
+    }
+    /* mall escalator steps cycle along their slope, level like real
+       escalator treads; the up lane climbs, the down lane descends */
+    if(escalatorSteps.length){
+      for(var esi=0;esi<escalatorSteps.length;esi++){ var es=escalatorSteps[esi];
+        es.phase+=dt*0.143*es.travel;
+        for(var esm=0;esm<es.meshes.length;esm++){
+          var eu=(esm/es.meshes.length+es.phase)%1; if(eu<0)eu+=1;
+          es.meshes[esm].position.set(es.xBot+eu*5.6, eu*FH+0.02, es.zC);
+        }
       }
     }
     updateWeather(dt);
