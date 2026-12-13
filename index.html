@@ -5386,12 +5386,32 @@ function swingKnife(){
 var shxS=0, shyS=0; /* smoothed camera-shake offsets, shared by the render and the shot */
 var shakeTX=0, shakeTY=0, shakeRollT=0; /* the shake target: re-rolled only every 0.12s, NOT every frame — re-rolling it every frame made the camera jump between the shot and the render, so the bullet landed degrees off the crosshair in landscape (Steven's Dec 13 9:58 video: tracer ends ~8 degrees left of the crosshair on the new build, 3-frame tracer) */
 function aimDir(out){ var y=player.yaw+shxS, p=player.pitch+shyS, cp=Math.cos(p); out.set(-cp*Math.sin(y),Math.sin(p),-cp*Math.cos(y)); return out; }
+function crosshairDir(out){
+  /* Fire exactly where the crosshair sits on screen, not where the camera
+     forward "should" be. The crosshair is a DOM element inside #hud; in
+     force-land the stage is rotated and the browser chrome crops the
+     canvas, so the crosshair can sit off the canvas centre — Steven's
+     Dec 13 videos prove it: the tracer ends ~13 degrees left of the
+     crosshair in landscape even though aimDir reads the same yaw/pitch/
+     shake as the camera, and the crosshair measures ~37px below the
+     visible game-area centre. Raycasting from the crosshair's real
+     screen position (via its bounding rect against the canvas) removes
+     that whole class of mismatch: the bullet lands on the crosshair
+     whatever the layout does. */
+  var ch=$('crosshair').getBoundingClientRect();
+  var cv=renderer.domElement.getBoundingClientRect();
+  var nx=((ch.left+ch.width/2-cv.left)/cv.width)*2-1;
+  var ny=-((ch.top+ch.height/2-cv.top)/cv.height)*2+1;
+  camera.updateMatrixWorld(); /* the camera's rotation/position were just set this frame but the matrix only refreshes at render — refresh it now so unproject reads the current camera, not last frame's */
+  out.set(nx,ny,0.5).unproject(camera).sub(camera.position).normalize();
+  return out;
+}
 function shoot(){
   if(game.reloading)return;
   var W=curW();
   if(W.melee){ game.fireCd=W.cd; swingKnife(); return; }
   if(W.ammo<=0){ SFX.dry(); startReload(); return; }
-  aimDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim — aimDir reads the same smoothed shake the camera renders with, and the shake target now only re-rolls every 0.12s, so the camera cannot jump between the shot and the render */
+  crosshairDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim — crosshairDir raycasts from the crosshair's real screen position, so the bullet lands on the crosshair even though the crosshair sits off the canvas centre in force-land (see crosshairDir) */
   W.ammo--; game.fireCd=W.cd;
   SFX.fire(game.weapon); /* every gun has its own voice now — see SFX.fire */
   muzzleFlash.color.setHex(W.energy?0x5eeaff:0xffc46b);
