@@ -790,7 +790,7 @@ function groundTex(base,speck){
 }
 /* Boards: every arena's static scenery (ground, road, props, fence) lives in
    boardGroup and is rebuilt by buildBoard() as the player advances. */
-var boardGroup=null, curBoard=-1, boardOwned=[];
+var boardGroup=null, curBoard=-1, boardOwned=[], mallBoardActive=false;
 var LAMP_COLOR=0xffb45e;
 
 var woodMat=new THREE.MeshStandardMaterial({color:0x6e5230,roughness:.85});
@@ -1102,15 +1102,26 @@ trimMat.map=plasterTex; trimMat.bumpMap=plasterTex; trimMat.bumpScale=0.15;
 asylumFloorMat.map=woodPlankTex; asylumFloorMat.bumpMap=woodPlankTex; asylumFloorMat.bumpScale=0.3;
 var roofMat=new THREE.MeshStandardMaterial({color:0x241d18,roughness:1});
 /* Abandoned Mall materials (board 4 only): pale sage concourse walls,
-   worn pale tile floors, cold storefront glass, galvanised shutters */
-var mallWallMat=new THREE.MeshStandardMaterial({color:0x7e8a80,roughness:.92});
-mallWallMat.map=plasterTex; mallWallMat.bumpMap=plasterTex; mallWallMat.bumpScale=0.18;
-var mallFloorMat=new THREE.MeshStandardMaterial({color:0xa9a894,roughness:.55,metalness:.08});
-mallFloorMat.map=plasterTex; mallFloorMat.bumpMap=plasterTex; mallFloorMat.bumpScale=0.1;
+   worn pale tile floors, cold storefront glass, galvanised shutters.
+   LAMBERT, not Standard (Dec 13, Steven: "absolutely terrible" lag):
+   the mall interior fills the whole screen, and Standard's PBR +
+   environment-IBL fragment cost on every pixel was the frame killer
+   on his phone. Lambert keeps the same colours and map, drops the
+   PBR math. Mall-only clones for the shared batch materials too, so
+   the other boards keep their exact look. */
+var mallWallMat=new THREE.MeshLambertMaterial({color:0x7e8a80});
+mallWallMat.map=plasterTex;
+var mallFloorMat=new THREE.MeshLambertMaterial({color:0xa9a894});
+mallFloorMat.map=plasterTex;
 var mallGlassMat=new THREE.MeshBasicMaterial({color:0xcfe8e2,transparent:true,opacity:.45,depthWrite:false}); /* basic, not standard: unlit tint, near-zero fragment cost (mall lag) */
-var shutterMat=new THREE.MeshStandardMaterial({color:0x767e84,roughness:.5,metalness:.6});
-var mallGlowMat=new THREE.MeshStandardMaterial({color:0x1c2422,emissive:0xcfe8dc,emissiveIntensity:2.2,roughness:.6});
-var leafMat=new THREE.MeshStandardMaterial({color:0x3d5a34,roughness:1});
+var shutterMat=new THREE.MeshLambertMaterial({color:0x767e84});
+var mallGlowMat=new THREE.MeshLambertMaterial({color:0x1c2422,emissive:0xcfe8dc,emissiveIntensity:2.2});
+var leafMat=new THREE.MeshLambertMaterial({color:0x3d5a34});
+var mallWoodMat=new THREE.MeshLambertMaterial({color:0x4c3820});
+var mallMetalMat=new THREE.MeshLambertMaterial({color:0x4a5054});
+var mallTrimMat=new THREE.MeshLambertMaterial({color:0x8a7f6a});
+var mallDarkMat=new THREE.MeshLambertMaterial({color:0x241d18});
+var mallStoneMat=new THREE.MeshLambertMaterial({color:0x8a8f88});
 /* Haunted Asylum interior materials (board 3 only): painted medical
    metal, dingy sheets and blankets, padded-cell vinyl, scattered
    paper, and a faded red for the cabinet crosses */
@@ -2575,6 +2586,20 @@ function shatterBottle(b,point){
   glowFlash(p,0x8fce4e,0.5);
   SFX.glass();
 }
+/* escalator belt texture: dark treads with a yellow nosing line,
+   repeated along the slope and scrolled in animate() */
+function escBeltTexture(){
+  var c=document.createElement('canvas'); c.width=64; c.height=64;
+  var g=c.getContext('2d');
+  g.fillStyle='#3a4046'; g.fillRect(0,0,64,64);
+  g.fillStyle='#2c3138'; for(var i=0;i<8;i++) g.fillRect(0,i*8,64,3);
+  g.fillStyle='#c8a83a'; g.fillRect(0,0,5,64);
+  g.fillStyle='#22262c'; g.fillRect(58,0,6,64);
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(14,1);
+  t.colorSpace=THREE.SRGBColorSpace;
+  return t;
+}
 /* ================= ABANDONED MALL (board 4, Dec 13 2026) =================
    Steven's fifth board: a two-floor mall around a central concourse
    with an open atrium and skylight. 24 shops (6 per side per floor) —
@@ -2761,21 +2786,24 @@ function buildMall(B){
       boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:top-0.3,top:top,stand:true,stair:true});
       if(top>0.4) boxColliders.push({minX:tx-run/2,maxX:tx+run/2,minZ:zC-wid/2,maxZ:zC+wid/2,bottom:0,top:top-0.3,wall:true});
     }
-    var stepMeshes=[];
-    for(k=0;k<steps+2;k++){
-      var sm=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.09,wid-0.15),metalMat);
-      boardGroup.add(sm); stepMeshes.push(sm);
-    }
-    escalatorSteps.push({meshes:stepMeshes,xBot:xBot,zC:zC,travel:travel,phase:Math.random()});
-    escalators.push({x0:xBot-0.4,x1:xBot+steps*run+0.4,z0:zC-wid/2,z1:zC+wid/2,dir:travel,xBot:xBot,runLen:steps*run});
+    /* perf (Dec 13 lag): the moving steps are ONE sloped belt mesh
+       with a scrolling step-stripe texture per lane, not 16 step
+       meshes — same moving-tread read, 30 fewer draw calls. The
+       static tread colliders above still carry the player's feet. */
     var len=Math.sqrt(Math.pow(steps*run,2)+FH*FH), ang=Math.atan2(FH,steps*run), midX=xBot+steps*run/2;
+    var beltTex=escBeltTexture(); boardOwned.push(beltTex);
+    var belt=new THREE.Mesh(new THREE.BoxGeometry(len,0.09,wid-0.15),
+      new THREE.MeshLambertMaterial({map:beltTex}));
+    belt.position.set(midX,FH/2-0.02,zC); belt.rotation.z=ang; boardGroup.add(belt);
+    escalatorSteps.push({tex:beltTex,travel:travel});
+    escalators.push({x0:xBot-0.4,x1:xBot+steps*run+0.4,z0:zC-wid/2,z1:zC+wid/2,dir:travel,xBot:xBot,runLen:steps*run});
     var under=new THREE.Mesh(new THREE.BoxGeometry(len,0.1,wid-0.1),shutterMat);
     under.position.set(midX,FH/2-0.32,zC); under.rotation.z=ang; boardGroup.add(under);
     [-1,1].forEach(function(s){
       var ez=zC+s*(wid/2+0.05);
       var panel=new THREE.Mesh(new THREE.BoxGeometry(len,0.85,0.09),shutterMat);
       panel.position.set(midX,FH/2+0.42,ez); panel.rotation.z=ang; boardGroup.add(panel);
-      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.09,0.16),woodDark);
+      var rail=new THREE.Mesh(new THREE.BoxGeometry(len,0.09,0.16),mallWoodMat);
       rail.position.set(midX,FH/2+0.92,ez); rail.rotation.z=ang; boardGroup.add(rail);
       boxColliders.push({minX:xBot-0.2,maxX:xBot+steps*run+0.2,minZ:ez-0.09,maxZ:ez+0.09,bottom:0,top:FH+0.9,wall:true});
     });
@@ -2869,9 +2897,9 @@ function buildMall(B){
      they were invisible anyway, and the shadow pass was re-rendering
      the whole mall. Zombies and props still cast. */
   var mallMeshes=[
-    flushBatch(wallB,mallWallMat), flushBatch(floorB,mallFloorMat), flushBatch(woodB,woodDark),
-    flushBatch(metalB,metalMat), flushBatch(glowB,mallGlowMat), flushBatch(trimB,trimMat),
-    flushBatch(darkB,roofMat), flushBatch(stoneB,stoneMat), flushBatch(shutB,shutterMat)
+    flushBatch(wallB,mallWallMat), flushBatch(floorB,mallFloorMat), flushBatch(woodB,mallWoodMat),
+    flushBatch(metalB,mallMetalMat), flushBatch(glowB,mallGlowMat), flushBatch(trimB,mallTrimMat),
+    flushBatch(darkB,mallDarkMat), flushBatch(stoneB,mallStoneMat), flushBatch(shutB,shutterMat)
   ];
   mallMeshes.forEach(function(m){ if(m)m.castShadow=false; });
 }
@@ -2885,6 +2913,16 @@ function buildBoard(idx){
   }
   boardGroup=new THREE.Group(); scene.add(boardGroup);
   curBoard=idx; LAMP_COLOR=B.lamp;
+  /* mall perf profile (Dec 13, Steven: "absolutely terrible" lag):
+     cap resolution at 1.25x with a 1.0x floor on this board only —
+     the interior fills the screen and his phone GPU chokes at 2x.
+     Other boards keep the full sharpness profile. */
+  mallBoardActive=!!B.mall;
+  if(typeof perfCap!=='undefined'){
+    perfCap=B.mall?1.25:Math.min(devicePixelRatio||1,2);
+    perfFloor=B.mall?1.0:(IS_COARSE?1.25:1.0);
+    if(perfPR>perfCap){ perfPR=perfCap; renderer.setPixelRatio(perfPR); }
+  }
   scene.background.setHex(B.bg); scene.fog.color.setHex(B.fog); scene.fog.density=B.fogD;
   if(typeof setWeather==='function')setWeather(idx);
   ambLight.color.setHex(B.amb[0]); ambLight.intensity=B.amb[1];
@@ -2897,10 +2935,14 @@ function buildBoard(idx){
   bottles.length=0; clearBulletHoles();
   var gtex=groundTex(B.gBase,B.gSpeck); boardOwned.push(gtex);
   if(gtex.bump) boardOwned.push(gtex.bump);
-  var gmat=new THREE.MeshStandardMaterial({map:gtex,bumpMap:gtex.bump||null,bumpScale:0.3,roughness:1,metalness:0}); boardOwned.push(gmat);
+  /* mall ground/road Lambert too (Dec 13 lag): the parking lot fills
+     the screen outside, same PBR fragment tax as the walls */
+  var gmat=B.mall? new THREE.MeshLambertMaterial({map:gtex})
+    : new THREE.MeshStandardMaterial({map:gtex,bumpMap:gtex.bump||null,bumpScale:0.3,roughness:1,metalness:0}); boardOwned.push(gmat);
   var ground=new THREE.Mesh(new THREE.CircleGeometry(70,48),gmat);
   ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; boardGroup.add(ground);
-  var rmat=new THREE.MeshStandardMaterial({color:B.road,bumpMap:gtex.bump||null,bumpScale:0.12,roughness:1}); boardOwned.push(rmat);
+  var rmat=B.mall? new THREE.MeshLambertMaterial({color:B.road})
+    : new THREE.MeshStandardMaterial({color:B.road,bumpMap:gtex.bump||null,bumpScale:0.12,roughness:1}); boardOwned.push(rmat);
   var road=new THREE.Mesh(new THREE.PlaneGeometry(11,130),rmat);
   road.rotation.x=-Math.PI/2; road.position.y=0.01; road.receiveShadow=true; boardGroup.add(road);
   buildFence();
@@ -7257,15 +7299,12 @@ function animate(){
         if(fxo.mat) fxo.mat.emissiveIntensity=2.4*fv;
       }
     }
-    /* mall escalator steps cycle along their slope, level like real
-       escalator treads; the up lane climbs, the down lane descends */
+    /* mall escalator belts scroll their step stripes along the slope;
+       the up lane climbs, the down lane descends (one mesh per lane,
+       Dec 13 lag pass — was 16 step meshes each) */
     if(escalatorSteps.length){
       for(var esi=0;esi<escalatorSteps.length;esi++){ var es=escalatorSteps[esi];
-        es.phase+=dt*0.143*es.travel;
-        for(var esm=0;esm<es.meshes.length;esm++){
-          var eu=(esm/es.meshes.length+es.phase)%1; if(eu<0)eu+=1;
-          es.meshes[esm].position.set(es.xBot+eu*5.6, eu*FH+0.02, es.zC);
-        }
+        es.tex.offset.x-=dt*0.126*es.travel;
       }
     }
     updateWeather(dt);
@@ -7277,7 +7316,7 @@ function animate(){
        zombies, and the saved shadow pass is real frame time on a
        phone. Stepping back outside restores the half rate at once,
        so outdoor rendering is exactly as it was. */
-    if((shadowTick++ % ((lantern.intensity>2)?3:2))===0) renderer.shadowMap.needsUpdate=true;
+    if((shadowTick++ % (mallBoardActive?6:((lantern.intensity>2)?3:2)))===0) renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
   }catch(err){
     errBox.style.display='block'; errBox.textContent='Error: '+err.message;
