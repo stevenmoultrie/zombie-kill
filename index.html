@@ -3068,7 +3068,7 @@ function fireTracer(from,to,color){
     tracers[i].line.material.color.setHex(color||0xffb84d);
     var p=tracers[i].line.geometry.attributes.position;
     p.setXYZ(0,from.x,from.y,from.z); p.setXYZ(1,to.x,to.y,to.z); p.needsUpdate=true;
-    tracers[i].line.material.opacity=.85; tracers[i].life=.05; return;
+    tracers[i].line.material.opacity=.85; tracers[i].life=.1; return; /* 0.1s: long enough to SEE the bullet reach the crosshair (0.05s was a single flicker) */
   }}
 }
 /* laser beam pool — Sci-Fi Blaster only. A real glowing beam, not a
@@ -5373,15 +5373,18 @@ function swingKnife(){
   updateHUD();
 }
 /* The shot's true aim, read straight from the player's yaw/pitch at the
-   instant of the tap — no frame lag, no camera shake. shoot() used to
-   read camera.getWorldDirection, but the camera's rotation is only set
-   from yaw/pitch once per frame in step(), AFTER the firing check, so
-   the bullet went where the crosshair pointed a frame ago, plus last
-   frame's random shake. Aimed slowly that lag is invisible; sweeping
-   the look stick in hip-fire, the bullet trailed behind the crosshair.
+   instant of the tap — no frame lag. It MUST include the same smoothed
+   shake the camera renders with (shxS/shyS, set in step()): the camera
+   used to re-roll a random offset EVERY frame, so the rendered world
+   teleported under the fixed crosshair and a bullet fired along the
+   unshaken aim landed up to ~10 degrees off it — Steven's Dec 13 video
+   shows the tracer ending above-left of the crosshair. The shake is
+   now smoothed, and the bullet follows it, so the shot goes where the
+   crosshair points at the instant of the tap.
    (Rotation order YXZ; the roll never changes the forward vector, so
    yaw/pitch alone give the crosshair's direction.) */
-function aimDir(out){ var cp=Math.cos(player.pitch); out.set(-cp*Math.sin(player.yaw),Math.sin(player.pitch),-cp*Math.cos(player.yaw)); return out; }
+var shxS=0, shyS=0; /* smoothed camera-shake offsets, shared by the render and the shot */
+function aimDir(out){ var y=player.yaw+shxS, p=player.pitch+shyS, cp=Math.cos(p); out.set(-cp*Math.sin(y),Math.sin(p),-cp*Math.cos(y)); return out; }
 function shoot(){
   if(game.reloading)return;
   var W=curW();
@@ -6629,7 +6632,16 @@ function step(dt){
 
   /* --- camera --- */
   game.shake*=Math.pow(0.001,dt*1.6); if(game.shake<0.001)game.shake=0;
-  var shx=(Math.random()-.5)*game.shake, shy=(Math.random()-.5)*game.shake;
+  /* SMOOTH the shake: the old code re-rolled a random camera offset
+     EVERY frame, so the rendered world teleported under the fixed
+     crosshair and the bullet landed up to ~10 degrees off it (Steven's
+     Dec 13 video: the tracer ends above-left of the crosshair). The
+     offsets now ease toward each new random target, so the camera
+     wanders smoothly instead of teleporting — and aimDir() reads these
+     same smoothed offsets, so the shot follows the rendered camera. */
+  shxS+=(((Math.random()-.5)*game.shake)-shxS)*Math.min(1,dt*7);
+  shyS+=(((Math.random()-.5)*game.shake)-shyS)*Math.min(1,dt*7);
+  var shx=shxS, shy=shyS;
   camTarget.set(player.pos.x,1.66+player.y+bobY,player.pos.z);
   camera.position.copy(camTarget);
   camera.rotation.order='YXZ';
