@@ -5202,13 +5202,13 @@ function doJump(){ if(game.state==='playing'&&player.grounded){ player.vy=10.6; 
 /* screen-space touch deltas -> stage-space deltas. In force-land the
    stage is rotated 90° clockwise, so a screen delta (dx,dy) reads as
    (dy,-dx) in the stage's own axes; unrotated it's the identity. */
-function stageDelta(dx,dy){ return {x:dx,y:dy}; }
+function stageDelta(dx,dy){ return forceLand? {x:dy,y:-dx} : {x:dx,y:dy}; }
 renderer.domElement.addEventListener('touchstart',function(e){
   e.preventDefault();
   for(var i=0;i<e.changedTouches.length;i++){ var t=e.changedTouches[i];
     /* "right side of the screen" in stage axes: in force-land the stage's
        x runs down the screen's y */
-    var fracX= t.clientX/innerWidth;
+    var fracX= forceLand? t.clientY/innerHeight : t.clientX/innerWidth;
     if(fracX>0.4 && lookTouch===null){ lookTouch=t.identifier; lookLX=t.clientX; lookLY=t.clientY; }
   }
 },{passive:false});
@@ -6746,27 +6746,37 @@ function animate(){
   }
 }
 /* ================= LANDSCAPE ================= */
-/* NO forced landscape (Dec 12 — Steven: game rendered sideways
-   again on his upright phone, UPRIGHT button showing). The
-   force-land stage was the only way the game could ever render
-   sideways on an upright phone: one tap on the Landscape button
-   (topbar, easy to hit mid-play) rotated the whole stage 90° for
-   the rest of the run, and startGame still tried a real
-   orientation lock + fullscreen on every run. Both are gone.
-   The game now always renders in the phone's real orientation:
-   upright phone = upright game, turned phone = landscape game,
-   decided by the device, never by a button or a lock request.
-   The Landscape button is hidden; the fullscreen button stays,
-   user-initiated only. */
+/* Landscape is OPT-IN ONLY, never automatic (Dec 11, restored
+   Dec 13 at Steven's word — he asked for the Landscape mode
+   back). The HUD "Landscape" button forces the rotated stage
+   for the rest of the run; starting a new run goes back upright,
+   and nothing on run start ever turns it on or locks orientation.
+   A real fullscreen + orientation lock is still tried only when
+   he taps the button (Android Chrome grants it; iOS Safari
+   refuses, and the rotated stage is the fallback). */
 var forceLand=false, landOptOut=false, landManual=false;
-function tryRealLandscape(){ /* removed Dec 12: never lock orientation or force fullscreen on run start */ }
+function tryRealLandscape(){
+  if(!isTouch)return;
+  try{
+    var el=document.documentElement;
+    if(el.requestFullscreen){ var p=el.requestFullscreen(); if(p&&p.catch)p.catch(function(){}); }
+    if(screen.orientation&&screen.orientation.lock){ var q=screen.orientation.lock('landscape'); if(q&&q.catch)q.catch(function(){}); }
+  }catch(e){}
+}
 function updateLandscape(){
-  forceLand=false;
-  document.body.classList.remove('force-land');
-  var rb=$('rotBtn'); if(rb) rb.style.display='none';
+  var on= isTouch && landManual && !landOptOut && game.state==='playing' && innerHeight>innerWidth;
+  if(on!==forceLand){
+    forceLand=on;
+    document.body.classList.toggle('force-land',on);
+  }
+  var rb=$('rotBtn'); if(rb){ rb.style.display=''; rb.textContent= on? '⟲ Upright' : '⟲ Landscape'; }
   fitView();
 }
-$('rotBtn').addEventListener('click',function(){ /* disabled Dec 12: no forced landscape */ });
+$('rotBtn').addEventListener('click',function(){
+  if(forceLand){ landManual=false; landOptOut=true; }
+  else { landManual=true; landOptOut=false; tryRealLandscape(); }
+  updateLandscape();
+});
 /* fullscreen toggle (start screen, game over, and the HUD during play):
    entering fullscreen hides the host app's top/bottom bars, so the
    touch controls — FIRE included — sit fully clear. The controls
@@ -6794,8 +6804,8 @@ $('fsBtn').addEventListener('click',toggleFullscreen);
 $('fsBtnStart').addEventListener('click',toggleFullscreen);
 $('fsBtnOver').addEventListener('click',toggleFullscreen);
 function fitView(){
-  var w= innerWidth;
-  var h= innerHeight;
+  var w= forceLand? innerHeight : innerWidth;
+  var h= forceLand? innerWidth : innerHeight;
   camera.aspect=w/h;
   /* portrait phones get a wider FOV so the horizontal view stays playable */
   camera.fov=camera.aspect<1? 90:74;
