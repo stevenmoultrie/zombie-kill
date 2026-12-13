@@ -5408,10 +5408,15 @@ function crosshairDir(out){
      offset down (see stageDelta: {x:dy, y:-dx}). The old code fed the
      page fractions straight into NDC, so in landscape the bullet went
      90 degrees off the crosshair (Steven, Dec 13: "The bullet does not
-     go where the crosshair is"). Swap and negate both components in
-     force-land so the raycast lands on the crosshair; upright/fullscreen
-     is unrotated and keeps nx0/ny0 as-is. */
-  var nx=forceLand?-ny0:nx0, ny=forceLand?-nx0:ny0;
+     go where the crosshair is"). Swap the components in force-land so
+     the raycast lands on the crosshair: nx=-ny0, ny=nx0. (An earlier
+     version negated BOTH — ny=-nx0 — which flipped the vertical aim:
+     with the crosshair offset from centre the bullet landed on the
+     opposite side, Steven Dec 13 1:18 PM hip fire "landing to the
+     left". The horizontal nx=-ny0 was right, which is why it traced
+     correctly when the crosshair sat centred; the vertical sign was
+     the bug.) Upright/fullscreen is unrotated and keeps nx0/ny0. */
+  var nx=forceLand?-ny0:nx0, ny=forceLand?nx0:ny0;
   camera.updateMatrixWorld(); /* the camera's rotation/position were just set this frame but the matrix only refreshes at render — refresh it now so unproject reads the current camera, not last frame's */
   out.set(nx,ny,0.5).unproject(camera).sub(camera.position).normalize();
   return out;
