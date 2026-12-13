@@ -895,7 +895,7 @@ function regProp(kind,x,z,cy,nodes,ob,surf,opts){
      circle obstacle, carries hit points so bullets can break it, and
      remembers its floor so a ground-floor blast doesn't wreck the
      floor above through the slab */
-  var hp0={glass:1,wood:80,barrel:120,stone:170,tree:120,lamp:60,metal:210,cloth:60}[kind]||100;
+  var hp0={glass:1,wood:80,barrel:120,stone:170,tree:120,lamp:60,metal:210,cloth:60,car:320}[kind]||100;
   var d={kind:kind,x:x,z:z,cy:cy,nodes:nodes,ob:ob,surf:surf||null,dead:false,
     hp:(opts&&opts.hp!==undefined)?opts.hp:hp0,
     boxes:(opts&&opts.boxes)||null, floorY:(opts&&opts.floorY)||0};
@@ -1070,6 +1070,16 @@ function destroyProp(d,bx,bz){
     debris(ctr,nrm,partGeo,[0x7a4a52,0x4a5a7a,0x8a7a4a,0x5a6e52,0x9a8a9a],n+3,3.8,0.8,0.45);
     debris(ctr,nrm,chunkGeo,[0x8c949a,0x5c646a],Math.max(4,n-5),4.6,1.0,0.45);
     SFX.impact('wood');
+  }
+  else if(d.kind==='car'){
+    /* a wrecked car goes up like a barrel, bigger: panels and glass
+       fly, then the tank blows — chain reactions down the row are
+       the point (Steven, Dec 13: parking lot with cars) */
+    debris(ctr,nrm,panelGeo,[0x8c949a,0x5c646a,0xb8bec2],IS_COARSE?2:3,6.4,1.4,0.55);
+    debris(ctr,nrm,chunkGeo,[0xbfe0dc,0x3a4046,0xffc46b],n+4,6,1.2,0.5);
+    if(typeof smokePuff==='function') smokePuff(ctr,0x3a3a3a,1.8);
+    SFX.impact('metal');
+    explodeAt(d.x,d.z,5.2,95,42,0.7);
   }
 }
 /* ================= ENTERABLE BUILDINGS ================= */
@@ -2898,6 +2908,85 @@ function buildMall(B){
   }
   planter(18,0); planter(-18,0);
   bench(9,0); bench(-9,0);
+  /* ===== parking lot surrounding the building (Steven, Dec 13:
+     "lose the wooden fence. Put a parking lot surrounding the
+     building. With cars. And street lights.") — one asphalt plane
+     with painted stalls, destructible cars that blow up, and
+     emissive street lights. No fence on this board. ===== */
+  (function(){
+    var c=document.createElement('canvas'); c.width=1024; c.height=864;
+    var g=c.getContext('2d');
+    g.fillStyle='#232527'; g.fillRect(0,0,1024,864);
+    for(var sp=0;sp<9000;sp++){ g.fillStyle='rgba('+(140+Math.random()*60|0)+','+(145+Math.random()*60|0)+','+(140+Math.random()*60|0)+','+(Math.random()*0.14)+')';
+      g.fillRect(Math.random()*1024,Math.random()*864,2,2); }
+    for(var st=0;st<26;st++){ g.fillStyle='rgba(10,10,12,'+(0.08+Math.random()*0.16)+')';
+      g.beginPath(); g.ellipse(Math.random()*1024,Math.random()*864,20+Math.random()*70,12+Math.random()*40,Math.random()*3,0,7); g.fill(); }
+    /* world 100x84 m -> canvas; x -50..50, z -42..42 */
+    function X(wx){ return (wx+50)/100*1024; } function Y(wz){ return (wz+42)/84*864; }
+    g.strokeStyle='rgba(216,204,150,0.55)'; g.lineWidth=3;
+    function stallRow(zNear,zFar){
+      for(var sx=-26.6;sx<=26.6;sx+=2.8){ g.beginPath(); g.moveTo(X(sx),Y(zNear)); g.lineTo(X(sx),Y(zFar)); g.stroke(); }
+      g.beginPath(); g.moveTo(X(-26.6),Y(zFar)); g.lineTo(X(26.6),Y(zFar)); g.stroke();
+    }
+    stallRow(-23.6,-29.2); stallRow(23.6,29.2);
+    function stallCol(xNear,xFar){
+      for(var sz=-16.8;sz<=16.8;sz+=2.8){ g.beginPath(); g.moveTo(X(xNear),Y(sz)); g.lineTo(X(xFar),Y(sz)); g.stroke(); }
+      g.beginPath(); g.moveTo(X(xFar),Y(-16.8)); g.lineTo(X(xFar),Y(16.8)); g.stroke();
+    }
+    stallCol(31.6,37.2); stallCol(-31.6,-37.2);
+    /* driving-lane centre dashes around the building */
+    g.strokeStyle='rgba(200,190,140,0.35)'; g.setLineDash([18,16]); g.lineWidth=4;
+    g.strokeRect(X(-41),Y(-33),X(41)-X(-41),Y(33)-Y(-33));
+    g.setLineDash([]);
+    var tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+    tex.anisotropy=MAX_ANISO; boardOwned.push(tex);
+    var lot=new THREE.Mesh(new THREE.PlaneGeometry(100,84),
+      new THREE.MeshLambertMaterial({map:tex}));
+    lot.rotation.x=-Math.PI/2; lot.position.y=0.015; lot.receiveShadow=true;
+    boardGroup.add(lot);
+  })();
+  /* street lights around the lot (emissive-only on the mall — the
+     lamp() point light is skipped on this board for lag) */
+  [[-38,-26],[38,-26],[-38,26],[38,26],[0,-34],[0,34],[-41,0],[41,0],[-19,-32],[19,32]].forEach(function(p){ lamp(p[0],p[1]); });
+  /* cars: three merged meshes each (body / dark trim / glass),
+     destructible, tank blows at zero hp */
+  var carCols=[0x7a2e2a,0x2e4a6e,0x8a8d90,0x3a3d40,0x6e5a2e,0x2e5a4a,0x9a9a92,0x4a2e52,0x7a4a26,0x365a6e];
+  var carDark=new THREE.MeshLambertMaterial({color:0x1c1e20});
+  var carGlass=new THREE.MeshLambertMaterial({color:0x24333a,emissive:0x0e1a20});
+  function car(x,z,rot,col){
+    var bodyB=new BoxBatch(), darkB2=new BoxBatch(), glassB=new BoxBatch();
+    bodyB.add(0,0.58,0,4.4,0.62,1.82);                 /* lower body */
+    bodyB.add(1.55,0.82,0,1.3,0.22,1.78);              /* hood */
+    bodyB.add(-1.7,0.84,0,1.0,0.26,1.78);              /* trunk */
+    bodyB.add(-0.15,1.22,0,2.3,0.5,1.66);              /* cabin */
+    glassB.add(-0.15,1.24,0,2.34,0.34,1.7);            /* glass band */
+    darkB2.add(2.24,0.42,0,0.14,0.3,1.84);             /* bumpers */
+    darkB2.add(-2.24,0.42,0,0.14,0.3,1.84);
+    [[1.45,0.84],[1.45,-0.84],[-1.45,0.84],[-1.45,-0.84]].forEach(function(w){
+      darkB2.add(w[0],0.34,w[1],0.68,0.68,0.26);       /* wheels */
+    });
+    glassB.add(2.21,0.72,0.58,0.06,0.16,0.42);         /* headlights */
+    glassB.add(2.21,0.72,-0.58,0.06,0.16,0.42);
+    var grp=new THREE.Group();
+    var bm=bodyB.mesh(new THREE.MeshLambertMaterial({color:col}));
+    var dm=darkB2.mesh(carDark), gm=glassB.mesh(carGlass);
+    bm.castShadow=false; dm.castShadow=false; gm.castShadow=false;
+    grp.add(bm); grp.add(dm); grp.add(gm);
+    grp.position.set(x,0,z); grp.rotation.y=rot; boardGroup.add(grp);
+    var alongX=Math.abs(Math.cos(rot))>0.5;
+    var box={minX:x-(alongX?2.3:0.95),maxX:x+(alongX?2.3:0.95),
+             minZ:z-(alongX?0.95:2.3),maxZ:z+(alongX?0.95:2.3),
+             bottom:0,top:1.15,wall:true,stand:true};
+    boxColliders.push(box);
+    var d=regProp('car',x,z,0.7,[grp],null,{x:x,z:z,top:1.15,r:1.6},{boxes:[box],floorY:0});
+    grp.traverse(function(m){ if(m.isMesh){ m.userData.dprop=d; hitMeshes.push(m); wallHitMeshes.push(m); } });
+  }
+  var carSpots=[
+    [-22.4,-26.4,Math.PI/2],[-16.8,-26.4,-Math.PI/2],[-8.4,-26.4,Math.PI/2],[2.8,-26.4,-Math.PI/2],[11.2,-26.4,Math.PI/2],[19.6,-26.4,-Math.PI/2],
+    [-19.6,26.4,-Math.PI/2],[-11.2,26.4,Math.PI/2],[0,26.4,-Math.PI/2],[8.4,26.4,Math.PI/2],[16.8,26.4,-Math.PI/2],[24,26.4,Math.PI/2],
+    [34.4,-11.2,0],[34.4,8.4,Math.PI],[-34.4,-5.6,Math.PI],[-34.4,14,0]
+  ];
+  carSpots.forEach(function(s,i){ car(s[0],s[1],s[2],carCols[i%carCols.length]); });
   /* perf: the mall structure doesn't cast moon shadows — indoors
      they were invisible anyway, and the shadow pass was re-rendering
      the whole mall. Zombies and props still cast. */
@@ -2952,9 +3041,11 @@ function buildBoard(idx){
   ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; boardGroup.add(ground);
   var rmat=B.mall? new THREE.MeshLambertMaterial({color:B.road})
     : new THREE.MeshStandardMaterial({color:B.road,bumpMap:gtex.bump||null,bumpScale:0.12,roughness:1}); boardOwned.push(rmat);
-  var road=new THREE.Mesh(new THREE.PlaneGeometry(11,130),rmat);
-  road.rotation.x=-Math.PI/2; road.position.y=0.01; road.receiveShadow=true; boardGroup.add(road);
-  buildFence();
+  if(!B.mall){ /* mall gets a parking lot instead of the road strip */
+    var road=new THREE.Mesh(new THREE.PlaneGeometry(11,130),rmat);
+    road.rotation.x=-Math.PI/2; road.position.y=0.01; road.receiveShadow=true; boardGroup.add(road);
+  }
+  if(!B.mall) buildFence(); /* Steven, Dec 13: lose the wooden fence on the mall */
   for(var si=0;si<14;si++){
     var da=si/14*Math.PI*2+si*0.37, dd=62+((si*29)%22);
     var sil=new THREE.Mesh(new THREE.CylinderGeometry(.4,1.1,9+(si%7),6),silMat);
