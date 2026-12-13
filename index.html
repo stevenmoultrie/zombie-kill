@@ -5384,13 +5384,14 @@ function swingKnife(){
    (Rotation order YXZ; the roll never changes the forward vector, so
    yaw/pitch alone give the crosshair's direction.) */
 var shxS=0, shyS=0; /* smoothed camera-shake offsets, shared by the render and the shot */
+var shakeTX=0, shakeTY=0, shakeRollT=0; /* the shake target: re-rolled only every 0.12s, NOT every frame — re-rolling it every frame made the camera jump between the shot and the render, so the bullet landed degrees off the crosshair in landscape (Steven's Dec 13 9:58 video: tracer ends ~8 degrees left of the crosshair on the new build, 3-frame tracer) */
 function aimDir(out){ var y=player.yaw+shxS, p=player.pitch+shyS, cp=Math.cos(p); out.set(-cp*Math.sin(y),Math.sin(p),-cp*Math.cos(y)); return out; }
 function shoot(){
   if(game.reloading)return;
   var W=curW();
   if(W.melee){ game.fireCd=W.cd; swingKnife(); return; }
   if(W.ammo<=0){ SFX.dry(); startReload(); return; }
-  aimDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim */
+  aimDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim — aimDir reads the same smoothed shake the camera renders with, and the shake target now only re-rolls every 0.12s, so the camera cannot jump between the shot and the render */
   W.ammo--; game.fireCd=W.cd;
   SFX.fire(game.weapon); /* every gun has its own voice now — see SFX.fire */
   muzzleFlash.color.setHex(W.energy?0x5eeaff:0xffc46b);
@@ -6636,11 +6637,16 @@ function step(dt){
      EVERY frame, so the rendered world teleported under the fixed
      crosshair and the bullet landed up to ~10 degrees off it (Steven's
      Dec 13 video: the tracer ends above-left of the crosshair). The
-     offsets now ease toward each new random target, so the camera
-     wanders smoothly instead of teleporting — and aimDir() reads these
-     same smoothed offsets, so the shot follows the rendered camera. */
-  shxS+=(((Math.random()-.5)*game.shake)-shxS)*Math.min(1,dt*7);
-  shyS+=(((Math.random()-.5)*game.shake)-shyS)*Math.min(1,dt*7);
+     offsets now ease toward a target that only re-rolls every 0.12s
+     instead of every frame — re-rolling every frame let the camera jump
+     between the shot and the render, and on the new build the tracer
+     still ended ~8 degrees left of the crosshair in landscape (Dec 13
+     9:58 video, 3-frame tracer proves the new build). With a stable
+     target the smoothed offsets settle, so the shot follows the
+     rendered camera. */
+  shakeRollT-=dt; if(shakeRollT<=0){ shakeRollT=0.12; shakeTX=(Math.random()-.5)*game.shake; shakeTY=(Math.random()-.5)*game.shake; }
+  shxS+=(shakeTX-shxS)*Math.min(1,dt*7);
+  shyS+=(shakeTY-shyS)*Math.min(1,dt*7);
   var shx=shxS, shy=shyS;
   camTarget.set(player.pos.x,1.66+player.y+bobY,player.pos.z);
   camera.position.copy(camTarget);
