@@ -971,10 +971,15 @@ function lamp(x,z){
   /* soft halo so the lamp blooms like a real bulb in the reference's
      warm interior light — one additive sprite, no post-processing */
   var halo=new THREE.Sprite(lampHaloMat); halo.scale.set(3.1,3.1,1); halo.position.set(x,4.5,z); boardGroup.add(halo);
-  var pt=new THREE.PointLight(LAMP_COLOR,14,17,1.8); pt.position.set(x,4.4,z); boardGroup.add(pt);
+  /* mall parking lamps are emissive-only (Dec 13 lag pass 4): every
+     point light is evaluated on every pixel of the screen in a
+     forward renderer, even indoors where the lamp is invisible.
+     Mall keeps just its 2 concourse point lights. */
+  var pt=null;
+  if(!mallBoardActive){ pt=new THREE.PointLight(LAMP_COLOR,14,17,1.8); pt.position.set(x,4.4,z); boardGroup.add(pt); }
   var ob={x:x,z:z,r:.35}; obstacles.push(ob);
   var sf={x:x+0.85,z:z+0.35,top:0,r:.2}; surfaces.push(sf);
-  regProp('lamp',x,z,2.4,[pole,head,halo,pt],ob,sf);
+  regProp('lamp',x,z,2.4,pt?[pole,head,halo,pt]:[pole,head,halo],ob,sf);
 }
 /* Wreck one registered prop in a blast centred at (bx,bz): the
    meshes leave the board, the obstacle and stand-on surface go with
@@ -2918,8 +2923,12 @@ function buildBoard(idx){
      the interior fills the screen and his phone GPU chokes at 2x.
      Other boards keep the full sharpness profile. */
   mallBoardActive=!!B.mall;
+  /* no moon shadow pass on the mall at all (Dec 13 lag pass 4): the
+     periodic shadow re-render was a visible freeze hitch, and moon
+     shadows are near-invisible under a roof. Restored on other boards. */
+  moon.castShadow=!B.mall;
   if(typeof perfCap!=='undefined'){
-    perfCap=B.mall?1.25:Math.min(devicePixelRatio||1,2);
+    perfCap=B.mall?1.15:Math.min(devicePixelRatio||1,2);
     perfFloor=B.mall?1.0:(IS_COARSE?1.25:1.0);
     if(perfPR>perfCap){ perfPR=perfCap; renderer.setPixelRatio(perfPR); }
   }
