@@ -2794,6 +2794,7 @@ else setTimeout(buildFirstBoard,0);
    updVM() below. The combat knife lives in the blade group and swings
    on the same arc the machete used. */
 var gun=new THREE.Group();
+gun.rotation.order='YXZ'; /* the hip/ADS convergence below (atan2 yaw + pitch) is exact only for YXZ — the default XYZ order skewed the bore, so the barrel read diagonal and the muzzle sat off to the side of the crosshair instead of pointing straight at it (Steven, Dec 13: "Not straight") */
 gun.position.set(.10,-.17,-.55);
 camera.add(gun); scene.add(camera);
 var muzzleFlash=new THREE.PointLight(0xffc46b,0,9,2); muzzleFlash.position.set(.10,-.05,-1.0); camera.add(muzzleFlash);
@@ -6708,7 +6709,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=0.20, _boHipY=-0.25;
+  var _boHipX=0.20, _boHipY=-0.18; /* hip gun raised a little (was -0.25): the barrel read too steep/diagonal, muzzle off to the side of the crosshair — Steven, Dec 13: "Not straight". Raising it flattens the bore toward the crosshair while keeping the low-right Black Ops hip stance */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
