@@ -199,6 +199,8 @@
   body.force-land #ammoVal{font-size:24px;}
   body.force-land #bottomLeft{width:170px;bottom:14px;}
   body.force-land #msgLine{bottom:24%;}
+  /* LANDSCAPE ONLY (Dec 13, Steven: "bring down the crosshairs a notch") — in force-land the crosshair sits a notch lower, top 50% to 51% (~7px down). The hip bullet follows it (crosshairDir reads the crosshair's position), so bullet and crosshair stay lined up. Fullscreen/upright keeps the crosshair at the centre, untouched. */
+  body.force-land #crosshair{top:51%;}
   /* HUD rotate toggle (touch only) */
   #rotBtn{display:none;pointer-events:auto;cursor:pointer;color:var(--bone);font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;}
   body.touch #rotBtn{display:block;}
