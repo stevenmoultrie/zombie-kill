@@ -6718,7 +6718,7 @@ function step(dt){
      also a little smaller (scale 0.82, farther back) — ADS stays
      full size, centred, front sight tip on the crosshair. The
      bullet always goes to the crosshair in either stance. */
-  var _boHipX=0.20, _boHipY=-0.25; /* LANDSCAPE = FULLSCREEN (Dec 13, Steven: "I want landscape mode to look just like full screen mode because that's perfect") — the same hip gun position in BOTH modes, the original perfect fullscreen values. No mode split: the mode-split move-in (0.08, -0.04) made landscape look centred/vertical and messed up, so it is fully gone. The gun is rendered identically in the canvas in both modes; the CSS rotation turns the whole picture, so landscape now looks exactly like fullscreen. */
+  var _boHipX=forceLand?0.26:0.20, _boHipY=forceLand?-0.32:-0.25; /* LANDSCAPE ONLY (Dec 13, Steven: bullet now traces to the crosshair — good sign — "We need to move the gun down into the right. So it can actually line up straight."). In force-land the hip gun moves down-right from 0.20, -0.25 to 0.26, -0.32 so the barrel lines up straight with the crosshair. Fullscreen/upright stays at the original perfect 0.20, -0.25, untouched. Rotation order stays the default XYZ in both modes. */
   var _wd=VM_DEF[game.weapon];
   var _hipScale=0.72+0.28*adsBlend; /* hip gun smaller still (Dec 13, Steven: too big, crosshair reads off to the side of it); ADS full size */
   gun.scale.setScalar(_hipScale);
