@@ -6597,7 +6597,7 @@ function step(dt){
   muzzleFlash.intensity*=Math.pow(0.0001,dt*3); if(muzzleFlash.intensity<0.05)muzzleFlash.intensity=0;
   boomLight.intensity*=Math.pow(0.0001,dt*2.2); if(boomLight.intensity<0.05)boomLight.intensity=0;
   flashSprite.scale.multiplyScalar(Math.pow(0.0001,dt*2.2)); if(flashSprite.scale.x<0.01)flashSprite.scale.set(.001,.001,1);
-  gun.position.z+=((-.55+0.13*adsBlend)-gun.position.z)*Math.min(1,dt*14); /* ADS pulls the gun closer/bigger; hip sits farther back — the two stances now look different while the sights stay on the crosshair in both (Dec 13, Steven: hip looked like he was stuck in aim) */
+  gun.position.z+=((-.62+0.20*adsBlend)-gun.position.z)*Math.min(1,dt*14); /* ADS pulls the gun closer/bigger (-0.42, full size); hip sits farther back and a little smaller (Dec 13, Steven: hip gun too big) — the two stances now look different while the sights stay on the crosshair in both */
   /* knife swing: a fast arc across the view, then back to rest */
   if(game.swingT>0){ game.swingT+=dt/0.26; var swp=Math.sin(Math.min(1,game.swingT)*Math.PI);
     blade.rotation.z=BLADE_REST.rz-swp*1.45; blade.rotation.x=BLADE_REST.rx-swp*0.55;
@@ -6643,23 +6643,32 @@ function step(dt){
      the gun rides low and right, muzzle pitched up toward the
      crosshair with a slight cant, one hand on the grip, centre of
      the screen clear, like the M1911 in Black Ops Zombies. The
-     Dec 10 version had the right look but the WRONG angles: yaw
-     was capped at 0.30 and pitch fixed at 0.30 for every gun, so
-     short guns (pistol: muzzle only 0.39 m out) pointed well right
-     and low of the crosshair — the aim felt off. Now the angles
-     are the true per-weapon geometry, uncapped: yaw =
-     asin(0.24 / muzzle distance), pitch = atan(0.25 / muzzle
-     distance), so the muzzle points at the crosshair from the
-     low-right position on every gun. Aim down sights and it
-     centres, upright, front sight tip on the crosshair. The bullet
-     always goes to the crosshair in either stance. */
+     Dec 13 first version had the right look but the WRONG angles:
+     yaw/pitch were worked out from the gun's pivot (asin/atan of
+     0.24/0.25 over the pivot-to-muzzle length), which tilted the
+     whole gun 35°+ — the muzzle crossed the centre but the slide
+     pointed steeply up-left and the gun filled the lower screen.
+     The true geometry is the muzzle as the camera sees it: the
+     muzzle sits at gun position + flash anchor (the top/front of
+     the model), about a metre out from the camera, so the
+     convergence is only atan(offset / muzzle distance from the
+     camera) — about 13° per axis on the pistol, not 35°. The gun
+     now reads nearly parallel to the view with a slight inward/up
+     tilt, muzzle near the crosshair, like Black Ops. Hip gun is
+     also a little smaller (scale 0.82, farther back) — ADS stays
+     full size, centred, front sight tip on the crosshair. The
+     bullet always goes to the crosshair in either stance. */
   var _boHipX=0.24, _boHipY=-0.25;
-  var _wd=VM_DEF[game.weapon], _mz=_wd? ((_wd.len||0.46)-(_wd.zRear||0.07)) : 0.39;
+  var _wd=VM_DEF[game.weapon];
+  var _hipScale=0.82+0.18*adsBlend; /* hip gun a little smaller (Dec 13, Steven); ADS full size */
+  gun.scale.setScalar(_hipScale);
   gun.position.x=_boHipX*(1-adsBlend);
   gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
-  if(!game.reloading) gun.rotation.x=Math.atan2(0.25,Math.max(0.2,_mz))*(1-adsBlend); /* reload owns the pitch while it runs */
+  var _fl=(_wd&&_wd.flash)?_wd.flash:[0.01,0.02,-(((_wd?_wd.len:0.46)-(_wd?_wd.zRear:0.07))+0.05)];
+  var _mx=gun.position.x+_fl[0]*_hipScale, _my=gun.position.y+_fl[1]*_hipScale, _md=Math.max(0.2,-(gun.position.z+_fl[2]*_hipScale));
+  if(!game.reloading) gun.rotation.x=Math.atan2(-_my,_md)*(1-adsBlend); /* reload owns the pitch while it runs */
   gun.rotation.z=0.10*(1-adsBlend);
-  gun.rotation.y=Math.asin(Math.min(0.9,_boHipX/Math.max(0.2,_mz)))*(1-adsBlend);
+  gun.rotation.y=Math.atan2(_mx,_md)*(1-adsBlend);
   muzzleFlash.position.x=_boHipX*(1-adsBlend);
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
 }
