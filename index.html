@@ -6597,7 +6597,7 @@ function step(dt){
   muzzleFlash.intensity*=Math.pow(0.0001,dt*3); if(muzzleFlash.intensity<0.05)muzzleFlash.intensity=0;
   boomLight.intensity*=Math.pow(0.0001,dt*2.2); if(boomLight.intensity<0.05)boomLight.intensity=0;
   flashSprite.scale.multiplyScalar(Math.pow(0.0001,dt*2.2)); if(flashSprite.scale.x<0.01)flashSprite.scale.set(.001,.001,1);
-  gun.position.z+=(-.55-gun.position.z)*Math.min(1,dt*14);
+  gun.position.z+=((-.55+0.13*adsBlend)-gun.position.z)*Math.min(1,dt*14); /* ADS pulls the gun closer/bigger; hip sits farther back — the two stances now look different while the sights stay on the crosshair in both (Dec 13, Steven: hip looked like he was stuck in aim) */
   /* knife swing: a fast arc across the view, then back to rest */
   if(game.swingT>0){ game.swingT+=dt/0.26; var swp=Math.sin(Math.min(1,game.swingT)*Math.PI);
     blade.rotation.z=BLADE_REST.rz-swp*1.45; blade.rotation.x=BLADE_REST.rx-swp*0.55;
@@ -6633,26 +6633,34 @@ function step(dt){
   adsBlend+=(adsTgt-adsBlend)*Math.min(1,dt*11);
   if(Math.abs(adsTgt-adsBlend)<0.003) adsBlend=adsTgt;
   adsZoom=1+((curW().zoom||1.5)-1)*adsBlend;
+  /* Black Ops, exactly: in ADS the HUD crosshair disappears and
+     the iron sights are the reference (official BO1 manual). At
+     hip the crosshair stays. */
+  var _ch=$('crosshair'); if(_ch) _ch.style.opacity=adsBlend>0.5?0:1;
   var adsFov=(camera.aspect<1?90:74)/adsZoom;
   if(Math.abs(adsFov-camera.fov)>0.01){ camera.fov=adsFov; camera.updateProjectionMatrix(); }
-  /* Aim (Dec 12 — Steven: aim still off, 20th claimed fix): the
-     Black Ops low-right hip position was the cause. The gun sat
-     0.24 m right and 0.25 m low of centre, and the yaw needed to
-     point its muzzle at the crosshair from there is ~0.66 rad —
-     but the code capped it at 0.30, and the pitch at 0.30 vs the
-     ~0.57 needed — so the sights sat visibly low-right of the
-     crosshair while the bullet went to the crosshair. Aiming by
-     the sights missed; aiming by the crosshair felt wrong. Fixed
-     by centring the gun in BOTH stances, front sight tip on the
-     crosshair (adsGunY), barrel straight ahead: what you aim at
-     is what you hit, hip or ADS. The teacup hand and gun model
-     are untouched. */
-  gun.position.x=0;
-  gun.position.y=adsGunY()+_boBob;
-  if(!game.reloading) gun.rotation.x=0; /* reload owns the pitch while it runs */
-  gun.rotation.z=0;
-  gun.rotation.y=0;
-  muzzleFlash.position.x=0;
+  /* Black Ops hip-fire (Steven, Dec 13: mirror Black Ops) — at hip
+     the gun rides low and right, muzzle pitched up toward the
+     crosshair with a slight cant, one hand on the grip, centre of
+     the screen clear, like the M1911 in Black Ops Zombies. The
+     Dec 10 version had the right look but the WRONG angles: yaw
+     was capped at 0.30 and pitch fixed at 0.30 for every gun, so
+     short guns (pistol: muzzle only 0.39 m out) pointed well right
+     and low of the crosshair — the aim felt off. Now the angles
+     are the true per-weapon geometry, uncapped: yaw =
+     asin(0.24 / muzzle distance), pitch = atan(0.25 / muzzle
+     distance), so the muzzle points at the crosshair from the
+     low-right position on every gun. Aim down sights and it
+     centres, upright, front sight tip on the crosshair. The bullet
+     always goes to the crosshair in either stance. */
+  var _boHipX=0.24, _boHipY=-0.25;
+  var _wd=VM_DEF[game.weapon], _mz=_wd? ((_wd.len||0.46)-(_wd.zRear||0.07)) : 0.39;
+  gun.position.x=_boHipX*(1-adsBlend);
+  gun.position.y=_boHipY+(adsGunY()-_boHipY)*adsBlend+_boBob;
+  if(!game.reloading) gun.rotation.x=Math.atan2(0.25,Math.max(0.2,_mz))*(1-adsBlend); /* reload owns the pitch while it runs */
+  gun.rotation.z=0.10*(1-adsBlend);
+  gun.rotation.y=Math.asin(Math.min(0.9,_boHipX/Math.max(0.2,_mz)))*(1-adsBlend);
+  muzzleFlash.position.x=_boHipX*(1-adsBlend);
   if(game.hp<=30&&game.state==='playing') $('lowHp').style.opacity=0.45+0.35*Math.sin(game.time*4.5);
 }
 
