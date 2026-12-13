@@ -5372,11 +5372,22 @@ function swingKnife(){
   if(hitAny){ var hm=$('hitmarker'); hm.classList.remove('pop'); void hm.offsetWidth; hm.classList.remove('kill'); hm.classList.add('pop'); }
   updateHUD();
 }
+/* The shot's true aim, read straight from the player's yaw/pitch at the
+   instant of the tap — no frame lag, no camera shake. shoot() used to
+   read camera.getWorldDirection, but the camera's rotation is only set
+   from yaw/pitch once per frame in step(), AFTER the firing check, so
+   the bullet went where the crosshair pointed a frame ago, plus last
+   frame's random shake. Aimed slowly that lag is invisible; sweeping
+   the look stick in hip-fire, the bullet trailed behind the crosshair.
+   (Rotation order YXZ; the roll never changes the forward vector, so
+   yaw/pitch alone give the crosshair's direction.) */
+function aimDir(out){ var cp=Math.cos(player.pitch); out.set(-cp*Math.sin(player.yaw),Math.sin(player.pitch),-cp*Math.cos(player.yaw)); return out; }
 function shoot(){
   if(game.reloading)return;
   var W=curW();
   if(W.melee){ game.fireCd=W.cd; swingKnife(); return; }
   if(W.ammo<=0){ SFX.dry(); startReload(); return; }
+  aimDir(_v1); /* lock the shot to where the crosshair points RIGHT NOW, before the kick below moves the aim */
   W.ammo--; game.fireCd=W.cd;
   SFX.fire(game.weapon); /* every gun has its own voice now — see SFX.fire */
   muzzleFlash.color.setHex(W.energy?0x5eeaff:0xffc46b);
@@ -5391,7 +5402,8 @@ function shoot(){
   vmFx.fireT=0;
   if(game.weapon==='revolver') vmFx.cylT+=Math.PI/3;
   if(W.proj){ if(W.proj==='rocket') vmFx.rocketOut=true; if(W.proj==='grenade') vmFx.throwT=0; spawnProjectile(W); updateHUD(); return; }
-  camera.getWorldDirection(_v1);
+  /* _v1 was locked to the crosshair at the top of shoot() — the old
+     camera.getWorldDirection call here read last frame's camera */
   if(W.pellets){
     sgBlastSeq++; curSgBlast=sgBlastSeq; /* one blast = one torn-off part, however many pellets land */
     for(var pi=0;pi<W.pellets;pi++){
