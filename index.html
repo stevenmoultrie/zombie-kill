@@ -3211,6 +3211,71 @@ function buildMall(B){
       }
     }
   });
+  /* ===== shop signs (Steven, Dec 13: "let's do the signs") — one
+     atlas texture, one merged mesh for all 24 signs. Open shops glow
+     in their theme colour; shuttered shops carry faded dead names. */
+  (function(){
+    var names={clothing:['THREAD & BONE','#e8a8c8'],furniture:['HOME & HAVEN','#e8c898'],
+      icecream:['SCOOPS','#f4b8d8'],shoes:['SOLE CITY','#a8d8f4'],toys:['TOY VAULT','#f4d84a'],
+      electronics:['VOLT CITY','#4ad8e8'],jewelry:['GOLDEN HOUR','#f4d88a'],books:['CHAPTER ONE','#d8b898'],
+      sports:['APEX SPORTS','#8ae8a8'],arcade:['NEON ARCADE','#f46ec8']};
+    var deadNames=['MART','GIFTS','PHOTO','TRAVEL','SALON','OPTICAL','BAKERY',
+      'RECORDS','PETS','FLORIST','CANDY','WATCHES','LUGGAGE','CINEMA'];
+    var c=document.createElement('canvas'); c.width=2048; c.height=1024;
+    var g=c.getContext('2d');
+    g.fillStyle='#0c0e10'; g.fillRect(0,0,2048,1024);
+    var pos=[],nor=[],uv=[],idx=[],vn=0,deadI=0;
+    for(var sf2=0;sf2<2;sf2++) ['N','S'].forEach(function(side,si){
+      var face=(side==='N'?-1:1), z=(side==='N'?CW:-CW)+face*0.5, y0=sf2*FH+2.62;
+      for(var i2=0;i2<NS;i2++){
+        var xc3=shopCx(i2), theme=themeMap[side+sf2+'_'+i2];
+        var cell=sf2*12+si*6+i2, col=cell%4, row=(cell/4)|0;
+        var cx0=col*512, cy0=row*128;
+        g.fillStyle=theme?'#161a1e':'#101214'; g.fillRect(cx0,cy0,512,128);
+        g.strokeStyle=theme?'rgba(255,255,255,0.18)':'rgba(255,255,255,0.06)';
+        g.lineWidth=3; g.strokeRect(cx0+6,cy0+6,500,116);
+        g.textAlign='center'; g.textBaseline='middle';
+        if(theme){
+          g.font='800 56px Arial';
+          g.shadowColor=names[theme][1]; g.shadowBlur=22;
+          g.fillStyle=names[theme][1];
+          g.fillText(names[theme][0],cx0+256,cy0+66);
+          g.shadowBlur=0;
+        } else {
+          var dn=deadNames[deadI++%deadNames.length];
+          g.font='800 60px Arial';
+          var tw=g.measureText(dn).width, lx=cx0+256-tw/2;
+          g.textAlign='left';
+          for(var li=0;li<dn.length;li++){
+            g.fillStyle=((li*7+deadI)%4===0)?'rgba(90,96,100,0.35)':'rgba(140,148,152,0.75)';
+            g.fillText(dn[li],lx,cy0+66);
+            lx+=g.measureText(dn[li]).width;
+          }
+          g.textAlign='center';
+        }
+        var u0=col/4, u1=(col+1)/4, vT=1-row/8, vB=1-(row+1)/8;
+        var xL=xc3-3.5, xR=xc3+3.5, yT=y0+0.25, yB=y0-0.25;
+        if(face<0){ /* facing -z */
+          pos.push(xR,yB,z, xL,yB,z, xL,yT,z, xR,yT,z);
+          uv.push(u1,vB, u0,vB, u0,vT, u1,vT);
+        } else {     /* facing +z */
+          pos.push(xL,yB,z, xR,yB,z, xR,yT,z, xL,yT,z);
+          uv.push(u0,vB, u1,vB, u1,vT, u0,vT);
+        }
+        for(var nv=0;nv<4;nv++) nor.push(0,0,face);
+        idx.push(vn,vn+1,vn+2, vn,vn+2,vn+3); vn+=4;
+      }
+    });
+    var tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+    tex.anisotropy=MAX_ANISO; boardOwned.push(tex);
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(idx);
+    var signMesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex}));
+    boardGroup.add(signMesh);
+  })();
   /* perf: the mall structure doesn't cast moon shadows — indoors
      they were invisible anyway, and the shadow pass was re-rendering
      the whole mall. Zombies and props still cast. */
