@@ -3541,7 +3541,7 @@ var cloudTex=(function(){
   var t=new THREE.CanvasTexture(c); return t;
 })();
 var clouds=[];
-for(var cli=0;cli<6;cli++){
+for(var cli=0;cli<0;cli++){ /* clouds removed Dec 13 - Steven: stars and birds only */
   var cl=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.55,depthWrite:false}));
   cl.scale.set(38+Math.random()*26,12+Math.random()*8,1);
   cl.position.set((Math.random()-.5)*220,52+Math.random()*26,(Math.random()-.5)*220);
@@ -3559,7 +3559,7 @@ starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
 var stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xcfe0f4,size:1.6,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false}));
 stars.frustumCulled=false; scene.add(stars);
 var fogPatches=[];
-for(var fpi=0;fpi<6;fpi++){
+for(var fpi=0;fpi<0;fpi++){ /* fog patches removed Dec 13 at Steven's word - overdraw lag */
   var fp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.13,depthWrite:false,color:0xaec4bc}));
   fp.scale.set(13+Math.random()*9,3.4+Math.random()*1.8,1);
   fp.position.set((Math.random()-.5)*95,1.1+Math.random()*1.3,(Math.random()-.5)*95);
@@ -3573,7 +3573,7 @@ for(var lfi=0;lfi<LEAF_N;lfi++){
 var leafGeo=new THREE.BufferGeometry();
 leafGeo.setAttribute('position',new THREE.BufferAttribute(leafPos,3));
 var leaves=new THREE.Points(leafGeo,new THREE.PointsMaterial({color:0xa87c46,size:.13,transparent:true,opacity:.85,depthWrite:false}));
-leaves.frustumCulled=false; scene.add(leaves);
+leaves.frustumCulled=false; leaves.visible=false; scene.add(leaves); /* leaves removed Dec 13 - stars and birds only */
 var ambT=0, cawT=7;
 SFX.caw=function(){
   aTone(0,820,420,.16,.10,'sawtooth');
