@@ -3516,6 +3516,116 @@ function updateDust(dt){
   }
   wxDustGeo.attributes.position.needsUpdate=true;
 }
+/* ================= AMBIENT LIFE (Dec 13, Steven: "birds flying in
+   the air... get the environment as real as possible") — a crow
+   flock circling overhead, drifting clouds, stars, ground-fog
+   patches and wind-blown leaves. All cheap: one geometry for the
+   whole flock, sprites and points for the rest. ================= */
+var BIRD_N=14, birdPos=new Float32Array(BIRD_N*6*3), birdGeo=new THREE.BufferGeometry();
+birdGeo.setAttribute('position',new THREE.BufferAttribute(birdPos,3));
+var birds=new THREE.Mesh(birdGeo,new THREE.MeshBasicMaterial({color:0x0a0d10,side:THREE.DoubleSide}));
+birds.frustumCulled=false; scene.add(birds);
+var birdOff=[];
+for(var bdi=0;bdi<BIRD_N;bdi++) birdOff.push({
+  a:(bdi/BIRD_N)*Math.PI*2, r:3+Math.random()*7, h:(Math.random()-.5)*3,
+  ph:Math.random()*Math.PI*2, sp:0.85+Math.random()*0.3});
+var cloudTex=(function(){
+  var c=document.createElement('canvas'); c.width=256; c.height=128;
+  var g=c.getContext('2d');
+  for(var i=0;i<26;i++){
+    var x=40+Math.random()*176, y=44+Math.random()*40, r=18+Math.random()*30;
+    var gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(200,212,224,0.20)'); gr.addColorStop(1,'rgba(200,212,224,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  }
+  var t=new THREE.CanvasTexture(c); return t;
+})();
+var clouds=[];
+for(var cli=0;cli<10;cli++){
+  var cl=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.55,depthWrite:false}));
+  cl.scale.set(46+Math.random()*36,15+Math.random()*10,1);
+  cl.position.set((Math.random()-.5)*220,52+Math.random()*26,(Math.random()-.5)*220);
+  scene.add(cl); clouds.push(cl);
+}
+var starPos=new Float32Array(420*3);
+for(var sti=0;sti<420;sti++){
+  var sa=Math.random()*Math.PI*2, se=0.18+Math.random()*1.25, sr=190;
+  starPos[sti*3]=Math.cos(sa)*Math.cos(se)*sr;
+  starPos[sti*3+1]=Math.sin(se)*sr;
+  starPos[sti*3+2]=Math.sin(sa)*Math.cos(se)*sr;
+}
+var starGeo=new THREE.BufferGeometry();
+starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
+var stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xcfe0f4,size:1.6,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false}));
+stars.frustumCulled=false; scene.add(stars);
+var fogPatches=[];
+for(var fpi=0;fpi<12;fpi++){
+  var fp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.16,depthWrite:false,color:0xaec4bc}));
+  fp.scale.set(17+Math.random()*14,4.5+Math.random()*2.5,1);
+  fp.position.set((Math.random()-.5)*95,1.1+Math.random()*1.3,(Math.random()-.5)*95);
+  scene.add(fp); fogPatches.push(fp);
+}
+var LEAF_N=110, leafPos=new Float32Array(LEAF_N*3), leafPh=new Float32Array(LEAF_N);
+for(var lfi=0;lfi<LEAF_N;lfi++){
+  leafPos[lfi*3]=(Math.random()-.5)*70; leafPos[lfi*3+1]=0.15+Math.random()*2.6;
+  leafPos[lfi*3+2]=(Math.random()-.5)*70; leafPh[lfi]=Math.random()*Math.PI*2;
+}
+var leafGeo=new THREE.BufferGeometry();
+leafGeo.setAttribute('position',new THREE.BufferAttribute(leafPos,3));
+var leaves=new THREE.Points(leafGeo,new THREE.PointsMaterial({color:0xa87c46,size:.13,transparent:true,opacity:.85,depthWrite:false}));
+leaves.frustumCulled=false; scene.add(leaves);
+var ambT=0, cawT=7;
+SFX.caw=function(){
+  aTone(0,820,420,.16,.10,'sawtooth');
+  aNoise(0,.14,.06,'bandpass',1100);
+  aTone(.22,760,390,.14,.08,'sawtooth');
+};
+function updateAmbient(dt){
+  ambT+=dt;
+  /* crow flock: centre circles the arena, birds hold a loose
+     formation, wings flap */
+  var ca=ambT*0.055, cx=Math.cos(ca)*30, cz=Math.sin(ca)*30, cy=25+Math.sin(ambT*0.23)*2.4;
+  var hx=-Math.sin(ca), hz=Math.cos(ca); /* heading tangent */
+  for(var i=0;i<BIRD_N;i++){ var o=birdOff[i];
+    var bx=cx+Math.cos(o.a+ambT*0.11*o.sp)*o.r;
+    var bz=cz+Math.sin(o.a+ambT*0.11*o.sp)*o.r;
+    var by=cy+o.h+Math.sin(ambT*0.9+o.ph)*0.5;
+    var flap=Math.sin(ambT*9*o.sp+o.ph)*0.42;
+    var px=-hz, pz=hx; /* wing axis, perpendicular to heading */
+    var wl=0.85;
+    var o6=i*18;
+    /* left wing triangle */
+    birdPos[o6]=bx+hx*0.34;   birdPos[o6+1]=by;        birdPos[o6+2]=bz+hz*0.34;
+    birdPos[o6+3]=bx-hx*0.3;  birdPos[o6+4]=by;        birdPos[o6+5]=bz-hz*0.3;
+    birdPos[o6+6]=bx+px*wl;   birdPos[o6+7]=by+flap;   birdPos[o6+8]=bz+pz*wl;
+    /* right wing triangle */
+    birdPos[o6+9]=bx+hx*0.34;  birdPos[o6+10]=by;       birdPos[o6+11]=bz+hz*0.34;
+    birdPos[o6+12]=bx-hx*0.3;  birdPos[o6+13]=by;       birdPos[o6+14]=bz-hz*0.3;
+    birdPos[o6+15]=bx-px*wl;   birdPos[o6+16]=by+flap;  birdPos[o6+17]=bz-pz*wl;
+  }
+  birdGeo.attributes.position.needsUpdate=true;
+  for(var ci=0;ci<clouds.length;ci++){ var cl2=clouds[ci];
+    cl2.position.x+=dt*0.55; if(cl2.position.x>130)cl2.position.x=-130;
+  }
+  for(var fi=0;fi<fogPatches.length;fi++){ var fp2=fogPatches[fi];
+    fp2.position.x+=dt*0.4; fp2.position.z+=Math.sin(ambT*0.14+fi)*dt*0.22;
+    if(fp2.position.x>55)fp2.position.x=-55;
+  }
+  for(var li2=0;li2<LEAF_N;li2++){
+    var ph2=leafPh[li2];
+    leafPos[li2*3]+=dt*(1.5+Math.sin(ambT*1.7+ph2)*0.9);
+    leafPos[li2*3+1]+=Math.sin(ambT*2.6+ph2*3)*dt*0.85-dt*0.22;
+    leafPos[li2*3+2]+=Math.cos(ambT*1.3+ph2)*dt*1.1;
+    if(leafPos[li2*3]>38)leafPos[li2*3]=-38;
+    if(leafPos[li2*3+1]<0.08)leafPos[li2*3+1]=2.4+Math.random();
+    if(leafPos[li2*3+1]>3.4)leafPos[li2*3+1]=0.3;
+    if(leafPos[li2*3+2]>38)leafPos[li2*3+2]=-38;
+    if(leafPos[li2*3+2]<-38)leafPos[li2*3+2]=38;
+  }
+  leafGeo.attributes.position.needsUpdate=true;
+  cawT-=dt;
+  if(cawT<=0){ cawT=9+Math.random()*13; if(game.state==='playing')SFX.caw(); }
+}
 var wxCfg={rain:0,bolt:0,fogX:0,sun:0,snow:0}, wxBoltT=99, wxNextBolt=3, wxFogT=0, wxFlashPrev=0, wxSnowT=0;
 var wxBgBase=new THREE.Color(0x16211a), wxBgFlash=new THREE.Color(0x8fa8c8);
 function setWeather(idx){
@@ -7746,6 +7856,7 @@ function animate(){
     }
     updateWeather(dt);
     updateDust(dt);
+    updateAmbient(dt);
     updateTeleporters(dt);
     /* shadow pass at half rate outdoors — see renderer setup. While
        the player is inside a building (interior lantern up) it drops
