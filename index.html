@@ -730,7 +730,7 @@ moon.position.set(-28,42,18); moon.castShadow=true;
    pointer) keep 1024 so the shadow pass never quadruples its texel
    cost on a mobile GPU — the adaptive resolution scaler still
    guards the frame rate from there */
-var SHADOW_SZ=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)?1024:2048;
+var SHADOW_SZ=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)?768:2048;
 moon.shadow.mapSize.set(SHADOW_SZ,SHADOW_SZ);
 moon.shadow.bias=-0.0004; moon.shadow.normalBias=0.03;
 moon.shadow.camera.left=-50; moon.shadow.camera.right=50; moon.shadow.camera.top=50; moon.shadow.camera.bottom=-50; moon.shadow.camera.far=120;
@@ -3353,8 +3353,8 @@ function buildBoard(idx){
      shadows are near-invisible under a roof. Restored on other boards. */
   moon.castShadow=!B.mall;
   if(typeof perfCap!=='undefined'){
-    perfCap=B.mall?1.0:Math.min(devicePixelRatio||1,2);
-    perfFloor=B.mall?1.0:(IS_COARSE?1.25:1.0);
+    perfCap=B.mall?1.0:Math.min(devicePixelRatio||1,IS_COARSE?1.5:2);
+    perfFloor=1.0;
     if(perfPR>perfCap){ perfPR=perfCap; renderer.setPixelRatio(perfPR); }
   }
   scene.background.setHex(B.bg); scene.fog.color.setHex(B.fog); scene.fog.density=B.fogD;
@@ -7375,8 +7375,8 @@ function step(dt){
     if(z.mixer){
       var fdx=z.grp.position.x-player.pos.x, fdz=z.grp.position.z-player.pos.z;
       var fd2=fdx*fdx+fdz*fdz;
-      if(fd2>900){ z._mt=(z._mt||0)+dt; if(z._mt>=0.066){ z.mixer.update(z._mt); z._mt=0; } }
-      else if(fd2>225){ z._mt=(z._mt||0)+dt; if(z._mt>=0.033){ z.mixer.update(z._mt); z._mt=0; } } /* 15–30 m: ~30 fps skinning — gait judder is invisible at that range in fog, and it halves the mixer bill for most of the horde */
+      if(fd2>625){ z._mt=(z._mt||0)+dt; if(z._mt>=0.066){ z.mixer.update(z._mt); z._mt=0; } }
+      else if(fd2>144){ z._mt=(z._mt||0)+dt; if(z._mt>=0.033){ z.mixer.update(z._mt); z._mt=0; } } /* 15–30 m: ~30 fps skinning — gait judder is invisible at that range in fog, and it halves the mixer bill for most of the horde */
       else z.mixer.update(dt);
       /* shadow casting only within 30 m: every casting zombie is
          skinned a second time into the moon's shadow map each frame,
@@ -7801,8 +7801,8 @@ function flickVal(t,ph){
    dead-zombie material cleanup, animation throttling) carry the
    frame rate instead. */
 var perfAcc=0, perfN=0, perfLast=performance.now(), perfCool=0;
-var perfCap= Math.min(devicePixelRatio||1,2), perfPR=perfCap;
-var perfFloor= IS_COARSE? 1.25 : 1.0; /* never below this: under it the scene turns to blocks */
+var perfCap= Math.min(devicePixelRatio||1,(window.matchMedia&&matchMedia('(pointer:coarse)').matches)?1.5:2), perfPR=perfCap;
+var perfFloor=1.0; /* never below this: under it the scene turns to blocks */
 function perfAdapt(){
   var nowMs=performance.now(), rawDt=nowMs-perfLast; perfLast=nowMs;
   /* guard the menu too: it renders the same lit, shadowed scene, and
@@ -7811,8 +7811,8 @@ function perfAdapt(){
   perfAcc+=rawDt; perfN++; perfCool-=rawDt;
   if(perfN>=24&&perfCool<=0){
     var avg=perfAcc/perfN; perfAcc=0; perfN=0;
-    if(avg>19&&perfPR>perfFloor){ perfPR=Math.max(perfFloor,perfPR-(avg>30?0.35:0.15)); renderer.setPixelRatio(perfPR); perfCool=1500; }
-    else if(avg<12&&perfPR<perfCap){ perfPR=Math.min(perfCap,perfPR+0.25); renderer.setPixelRatio(perfPR); perfCool=2500; }
+    if(avg>17&&perfPR>perfFloor){ perfPR=Math.max(perfFloor,perfPR-(avg>26?0.4:0.2)); renderer.setPixelRatio(perfPR); perfCool=700; }
+    else if(avg<11&&perfPR<perfCap){ perfPR=Math.min(perfCap,perfPR+0.15); renderer.setPixelRatio(perfPR); perfCool=3000; }
   }
 }
 var shadowTick=0;
@@ -7865,7 +7865,7 @@ function animate(){
        zombies, and the saved shadow pass is real frame time on a
        phone. Stepping back outside restores the half rate at once,
        so outdoor rendering is exactly as it was. */
-    if((shadowTick++ % (mallBoardActive?6:((lantern.intensity>2)?3:2)))===0) renderer.shadowMap.needsUpdate=true;
+    if((shadowTick++ % (mallBoardActive?6:((lantern.intensity>2)?4:3)))===0) renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
   }catch(err){
     errBox.style.display='block'; errBox.textContent='Error: '+err.message;
