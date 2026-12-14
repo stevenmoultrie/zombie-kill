@@ -3541,9 +3541,9 @@ var cloudTex=(function(){
   var t=new THREE.CanvasTexture(c); return t;
 })();
 var clouds=[];
-for(var cli=0;cli<10;cli++){
+for(var cli=0;cli<6;cli++){
   var cl=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.55,depthWrite:false}));
-  cl.scale.set(46+Math.random()*36,15+Math.random()*10,1);
+  cl.scale.set(38+Math.random()*26,12+Math.random()*8,1);
   cl.position.set((Math.random()-.5)*220,52+Math.random()*26,(Math.random()-.5)*220);
   scene.add(cl); clouds.push(cl);
 }
@@ -3559,9 +3559,9 @@ starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
 var stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xcfe0f4,size:1.6,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false}));
 stars.frustumCulled=false; scene.add(stars);
 var fogPatches=[];
-for(var fpi=0;fpi<12;fpi++){
-  var fp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.16,depthWrite:false,color:0xaec4bc}));
-  fp.scale.set(17+Math.random()*14,4.5+Math.random()*2.5,1);
+for(var fpi=0;fpi<6;fpi++){
+  var fp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:.13,depthWrite:false,color:0xaec4bc}));
+  fp.scale.set(13+Math.random()*9,3.4+Math.random()*1.8,1);
   fp.position.set((Math.random()-.5)*95,1.1+Math.random()*1.3,(Math.random()-.5)*95);
   scene.add(fp); fogPatches.push(fp);
 }
