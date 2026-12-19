@@ -5447,6 +5447,12 @@ function spawnZombie(){
   var dogsOut=0; for(var dgi=0;dgi<zombies.length;dgi++) if(zombies[dgi].isDog&&!zombies[dgi].dead) dogsOut++;
   var dog = game.wave>=5 && dogsOut<dogCap && dogModel && Math.random()<0.22; /* Hound GLB still loading → the slot rolls a normal zombie instead */
   var brute = !dog && game.wave>=4 && Math.random()<Math.min(0.22,0.13+(game.wave-1)*0.009);
+  /* Climbers (Dec 19, Steven's pick): from wave 3, some ordinary
+     zombies can jump at the player and climb walls — capped at 3
+     loose at once so the horde stays readable. Green-tinted eyes
+     of the body materials mark them (see below). */
+  var climbersOut=0; for(var cgi=0;cgi<zombies.length;cgi++) if(zombies[cgi].isClimber&&!zombies[cgi].dead) climbersOut++;
+  var climber = !dog && !brute && game.wave>=3 && climbersOut<3 && Math.random()<0.20;
   /* Toughness tiers: every zombie rolls a tier from 1 to 5 — the
      number of pistol body shots (40 dmg each) it takes to drop it.
      The tier also sets its pace, because toughness and speed run
@@ -5512,12 +5518,15 @@ function spawnZombie(){
     atkInterval: dog? Math.max(0.7,1.15-(game.wave-1)*0.04) : Math.max(0.8,1.45-(game.wave-1)*0.07),
     reach: dog?1.35: brute?2.1:1.6,
     score: dog?150: brute?300: tier===1?150:100,
-    isDog:dog, isBrute:brute, biteT:0,
+    isDog:dog, isBrute:brute, isClimber:climber, climbT:0, jumpT:0, climbCd:1+Math.random()*2, climbBase:0, jumpBase:0, jumpDur:0.55, biteT:0,
     stuckT:0, slideT:0, slideDir:1, anchorX:grp.position.x, anchorZ:grp.position.z, pathing:false, onStair:false,
     feet:0, vy:0, dispY:0, dispV:0, path:null, pathI:0, repathT:0, pathGoalY:0,
     phase:Math.random()*10, atkCd:0, flash:0, dead:false, deathT:0, deathDur:1.4, groanT:2+Math.random()*5
   };
   z.maxHp=z.hp;
+  if(climber){ if(T&&T.crawl) z.isClimber=false;
+    else { for(var cmi=0;cmi<z.mats.length;cmi++){ if(z.mats[cmi].emissive) z.mats[cmi].emissive.setHex(0x1a4d1a); }
+      if(!window._climbWarned){ window._climbWarned=true; showMsg('CLIMBERS — THEY JUMP AND SCALE WALLS',2600); } } }
   zSetClip(z,locoClip,0);
   if(z.actions.Scream&&Math.random()<0.18) zPlayOnce(z,'Scream');
   if(dog&&z.actions.Howl&&Math.random()<0.35) zPlayOnce(z,'Howl');
@@ -7523,8 +7532,32 @@ function step(dt){
          ~0.65 s without real progress it sidesteps along the obstacle
          (alternating sides) until it rounds it or reaches its door */
       if(z.slideT>0){ z.slideT-=dt; var svx=vx, svz=vz; vx=-svz*z.slideDir; vz=svx*z.slideDir; }
+      /* Climber moves (Dec 19): a leap when close with a clear line,
+         and a wall-climb when the way to the player is blocked or
+         the player is above. While either runs, collide/support
+         are skipped below so the body can leave the ground plane;
+         gravity in the support block takes it back afterwards. */
+      if(z.isClimber){
+        if(z.climbCd>0) z.climbCd-=dt;
+        if(z.jumpT>0){ z.jumpT-=dt; var jp=1-Math.max(0,z.jumpT)/z.jumpDur;
+          vx=mdx/md*z.speed*2.3; vz=mdz/md*z.speed*2.3;
+          z.feet=z.jumpBase+Math.sin(jp*Math.PI)*1.35;
+          if(z.jumpT<=0){ z.feet=z.jumpBase; z.climbCd=4+Math.random()*3; } }
+        else if(z.climbT>0){ z.climbT-=dt;
+          vx=mdx/md*0.55; vz=mdz/md*0.55;
+          z.feet=Math.min(z.climbBase+4.6, z.feet+1.7*dt);
+          z.grp.rotation.x=0.45;
+          if(z.climbT<=0||z.feet>=player.y+0.15){ z.climbT=0; z.grp.rotation.x=0;
+            z.grp.position.x+=mdx/md*0.9; z.grp.position.z+=mdz/md*0.9;
+            z.vy=0; z.climbCd=6+Math.random()*3; } }
+        else if(z.climbCd<=0&&dist>3.2&&dist<7.5&&Math.abs(player.y-z.feet)<1.5&&losClear){
+          z.jumpT=z.jumpDur; z.jumpBase=z.feet; if(z.actions.Scream) zPlayOnce(z,'Scream'); }
+        else if(z.climbCd<=0&&dist<17&&dist>1.8&&(!losClear||player.y-z.feet>1.5)&&
+                lineBlockedAt(z.grp.position.x,z.grp.position.z,z.grp.position.x+mdx/md*1.3,z.grp.position.z+mdz/md*1.3,z.feet,0.3)){
+          z.climbT=2.6; z.climbBase=z.feet; }
+      }
       z.grp.position.x+=vx*dt; z.grp.position.z+=vz*dt;
-      collide(z.grp.position,0.55,z.feet); /* collide at the zombie's REAL feet: on its own floor the walls block it and the treads ahead (within a step) don't; the floors above and below stay out of the way */
+      if(!(z.isClimber&&(z.climbT>0||z.jumpT>0))) collide(z.grp.position,0.55,z.feet); /* collide at the zombie's REAL feet: on its own floor the walls block it and the treads ahead (within a step) don't; the floors above and below stay out of the way */
       /* vertical: the zombie's feet follow the ground exactly like the
          player's — supportHeight steps it up tread by tread (0.22 m a
          step, inside the 0.55 step allowance) and back down the same
@@ -7532,9 +7565,11 @@ function step(dt){
          faster than a step (walking off a landing edge). This is the
          piece that was missing: feet used to be pinned to y=0, so the
          third tread of every flight was a wall it could never pass. */
-      var sup=supportHeight(z.grp.position.x,z.grp.position.z,z.feet,0.55);
-      if(sup>=z.feet-0.55){ z.feet=sup; z.vy=0; }
-      else { z.vy-=24*dt; z.feet+=z.vy*dt; if(z.feet<=sup){ z.feet=sup; z.vy=0; } }
+      if(!(z.isClimber&&(z.climbT>0||z.jumpT>0))){
+        var sup=supportHeight(z.grp.position.x,z.grp.position.z,z.feet,0.55);
+        if(sup>=z.feet-0.55&&z.vy>=-0.1){ z.feet=sup; z.vy=0; }
+        else { z.vy-=24*dt; z.feet+=z.vy*dt; if(z.feet<=sup){ z.feet=sup; z.vy=0; } }
+      }
       /* is the zombie standing on a flight right now? The attack
          test at the top of this loop reads it (last frame's value
          is fine — feet only ever change here) */
