@@ -5571,9 +5571,9 @@ function spawnZombie(){
     phase:Math.random()*10, atkCd:0, flash:0, dead:false, deathT:0, deathDur:1.4, groanT:2+Math.random()*5
   };
   z.maxHp=z.hp;
-  if(climber){ if(T&&T.crawl) z.isClimber=false;
-    else { for(var cmi=0;cmi<z.mats.length;cmi++){ if(z.mats[cmi].emissive) z.mats[cmi].emissive.setHex(0x1a4d1a); }
-      if(!window._climbWarned){ window._climbWarned=true; showMsg('CLIMBERS — THEY JUMP AND SCALE WALLS',2600); } } }
+  if(climber&&T&&T.crawl) z.isClimber=false;
+  /* no tint (Steven, Dec 19): climbers look like everybody else until they jump */
+  if(z.isClimber&&!window._climbWarned){ window._climbWarned=true; showMsg('CLIMBERS — THEY JUMP AND SCALE WALLS',2600); }
   zSetClip(z,locoClip,0);
   if(z.actions.Scream&&Math.random()<0.18) zPlayOnce(z,'Scream');
   if(dog&&z.actions.Howl&&Math.random()<0.35) zPlayOnce(z,'Howl');
