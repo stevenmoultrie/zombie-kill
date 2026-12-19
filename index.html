@@ -306,7 +306,7 @@
     <div class="fineprint">Survive as many waves as you can. The horde is huge — about 60 zombies a wave and growing — but they drop faster than they used to: the weakest fall to a single shot, the toughest take five, and the tough ones are the slow ones. A headshot drops any zombie instantly, even the toughest — GORETHAX, the boss on every 5th wave, is the one exception: headshots wound him for triple damage instead. Every gun also runs on real ammo now: a full magazine plus 300 rounds in reserve when you pick it up, and reloads draw from that reserve — run it dry and you'll need an ammo box. Every other gun — a revolver, an assault rifle, an SMG, a pump shotgun, hand grenades, a scoped sniper rifle, the rocket launcher, and the sci-fi blaster — is stashed inside the buildings, each one in a different building, and the hiding spots are re-rolled every wave: go through the buildings and you'll find them, but never the same one twice. You always carry the pistol and a combat knife. Run over a gun to grab it, then swap weapons with 1–0, Q, the mouse wheel, or the SWAP button. Watch for zombie dogs from wave 5 — they sprint and bite, but they're fragile, and only a couple hunt at a time. Hurt or running dry? Duck into a building — every one stocks a health pack and an ammo box each wave.</div>
     <div class="modelCredits">
       <div class="mcTitle">3D Model Credits</div>
-      Zombie models &amp; weapon models by <b>vinish.dev</b> — licensed under CC BY 4.0.<br>
+      Zombie, weapon &amp; boss (Blind Stalker) models by <b>vinish.dev</b> — licensed under CC BY 4.0.<br>
       Hound dog model by <b>bitkiln</b> — from the PSX Horror Monsters sampler.<br>
       <b>GORETHAX, the Chainbound Devourer</b> — boss design by <b>Atahan3D</b> (Sketchfab) — licensed under CC BY 4.0. Rigged low-poly in-game version built to that design.
     </div>
@@ -3951,7 +3951,7 @@ function warmUpRender(wrap){
    pops in the moment its GLB lands (buildViewmodel re-applies the
    equipped weapon). A failed load still counts as landed, so the
    indicator can never hang. */
-var MODELS_TOTAL=23; /* 10 weapons + 12 zombies + the hound */
+var MODELS_TOTAL=24; /* 10 weapons + 12 zombies + the hound + the boss */
 var modelsDone=0, modelsStarted=false;
 function modelLanded(){
   modelsDone++;
@@ -4966,8 +4966,26 @@ function loadDogModel(){
     for(var a=0;a<gltf.animations.length;a++) clips[gltf.animations[a].name]=gltf.animations[a];
     dogModel={scene:gltf.scene,clips:clips};
     preUploadTextures(gltf.scene);
+    modelLanded(); loadBossModel();
+  },undefined,function(){ modelLanded(); loadBossModel(); /* load failed: dogs never roll */ });
+}
+/* the wave-5 boss: Blind Stalker by vinish.dev (CC BY 4.0), Steven's
+   pick Dec 19 — eyeless, needle teeth, long clawed hands, Resident
+   Evil Licker energy. Rigged with Idle/Walk/Run/Attack/Roar/Die.
+   Loaded last; until it lands (or if it fails) buildBoss falls back
+   to the old procedural GORETHAX so a boss always spawns. */
+var bossModel=null;
+function loadBossModel(){
+  zLoader.load('assets/monsters3d/blind-stalker.glb',function(gltf){
+    var clips={};
+    for(var a=0;a<gltf.animations.length;a++) clips[gltf.animations[a].name]=gltf.animations[a];
+    if(clips.Roar) clips.Scream=clips.Roar;
+    if(clips.Die) clips.Death=clips.Die;
+    if(clips.Attack){ clips.Bite=clips.Attack; clips.Hit=clips.Attack; }
+    bossModel={scene:gltf.scene,clips:clips};
+    preUploadTextures(gltf.scene);
     modelLanded();
-  },undefined,function(){ modelLanded(); /* load failed: dogs never roll */ });
+  },undefined,function(){ modelLanded(); /* fallback boss stays */ });
 }
 var zLoadStarted=false;
 function beginZombieLoads(){
@@ -5377,6 +5395,7 @@ function buildBossModel(){
   return {root:root,clips:clips};
 }
 function buildBoss(){
+  if(bossModel) return buildStalkerBoss();
   var BM=buildBossModel();
   var g=new THREE.Group();
   var mats=[], meshes=[];
@@ -5398,6 +5417,34 @@ function buildBoss(){
   g.userData.typeIdx=-1; g.userData.type='gorethax';
   g.userData.blob=blob; g.userData.mixer=mixer; g.userData.actions=actions;
   g.userData.heightWorld=3.6;
+  return g;
+}
+function buildStalkerBoss(){
+  var g=new THREE.Group();
+  var model=THREE.SkeletonUtils.clone(bossModel.scene);
+  var mats=[], meshes=[];
+  model.traverse(function(m){
+    if(m.isMesh){ m.castShadow=true; m.frustumCulled=false; meshes.push(m);
+      if(Array.isArray(m.material)) m.material=m.material.map(function(x){ return x.clone(); });
+      else if(m.material) m.material=m.material.clone();
+      var ms=Array.isArray(m.material)?m.material:[m.material];
+      for(var i=0;i<ms.length;i++){ if(mats.indexOf(ms[i])<0) mats.push(ms[i]);
+        if(ms[i].isMeshStandardMaterial){ ms[i].envMapIntensity=0.65; if(ms[i].roughness>0.85) ms[i].roughness=0.85; } } }
+  });
+  g.userData.mats=mats; g.userData.meshes=meshes;
+  model.scale.setScalar(3.4/1.747); /* authored 1.747 m -> 3.4 m boss */
+  g.add(model);
+  g.userData.headBone=findHeadBone(model);
+  g.userData.limbBones=findLimbBones(model);
+  var glow=new THREE.PointLight(0xff2a12,7,6,1.8); glow.position.set(0,3.0,0.5); g.add(glow);
+  var blob=new THREE.Mesh(new THREE.PlaneGeometry(3.3,1.9),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,opacity:.55,depthWrite:false}));
+  blob.rotation.x=-Math.PI/2; blob.position.y=.02; blob.userData.noHit=true; g.add(blob);
+  var mixer=new THREE.AnimationMixer(model);
+  var actions={};
+  for(var cn in bossModel.clips) actions[cn]=mixer.clipAction(bossModel.clips[cn]);
+  g.userData.typeIdx=-1; g.userData.type='gorethax';
+  g.userData.blob=blob; g.userData.mixer=mixer; g.userData.actions=actions;
+  g.userData.heightWorld=3.4;
   return g;
 }
 function spawnBoss(){
@@ -5424,7 +5471,7 @@ function spawnBoss(){
   z.walkSpeed=z.speed; z.runSpeed=z.speed*2.6; z.locoScale=0.6; /* he CHARGES while far off, then settles to the heavy walk (see the animation state block) */
   zSetClip(z,'Walk',0);
   zPlayOnce(z,'Scream');
-  showBanner('GORETHAX','THE CHAINBOUND DEVOURER');
+  showBanner('GORETHAX','THE BLIND STALKER');
   playTone(58,32,1.3,.5,'sawtooth'); playNoise(.8,.3,240,'lowpass');
   zombies.push(z);
   return true;
